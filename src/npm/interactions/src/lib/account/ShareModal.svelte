@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge, Button, ErrorMessage, IconButton, Modal, userError } from '@wells-nelson/displays';
+	import { Badge, Button, ConfirmDialog, ErrorMessage, IconButton, Modal, userError } from '@wells-nelson/displays';
 	import { untrack } from 'svelte';
 	import Segmented from '../Segmented.svelte';
 	import {
@@ -80,6 +80,13 @@
 	let email = $state('');
 	let inviteRole = $state<Role>('viewer');
 	let busy = $state(false);
+	/** Shown after a submit with an address that isn't one. */
+	let emailError = $state<string | null>(null);
+	/** The member a "Stop sharing" confirmation is about. */
+	let removing = $state<Member | null>(null);
+	let confirmOpen = $state(false);
+	/** The member list failed to load (offline, or the call failed): offer to try again. */
+	let loadFailed = $state(false);
 
 	const others = $derived((list ?? []).filter((m) => m.email !== cloud.email));
 	/** With roles everyone is listed (including you, to show your role); without, only the others. */
@@ -113,12 +120,14 @@
 		}
 		try {
 			error = null;
+			loadFailed = false;
 			list = await api.fetchMembers(containerId);
 			const me = list.find((m) => m.email === cloud.email);
 			if (roles && me?.role) cloud.setRole?.(containerId, me.role);
 		} catch (err) {
 			error = err;
 			errorAction = "load who it's shared with";
+			loadFailed = true;
 		}
 	}
 
@@ -146,7 +155,11 @@
 
 	function invite(e: SubmitEvent) {
 		e.preventDefault();
-		if (!emailValid) return;
+		if (!emailValid) {
+			emailError = email.trim() ? 'Enter a full email address, like name@example.com.' : 'Enter an email address.';
+			return;
+		}
+		emailError = null;
 		const address = email.trim();
 		void act(async () => {
 			await api.inviteMember(containerId, email, roles ? inviteRole : undefined);
@@ -182,13 +195,16 @@
 				<p class="muted text-sm">Sharing is available once this {nouns.singular} has synced.</p>
 			{:else}
 				<label class="invite-label" for={emailId}>Email address to share with</label>
-				<form class="invite" class:with-role={roles} onsubmit={invite}>
+				<!-- novalidate: the message below explains a bad address, not the browser's bubble. -->
+				<form class="invite" class:with-role={roles} onsubmit={invite} novalidate>
 					<input
 						id={emailId}
 						type="email"
 						placeholder="name@example.com"
 						bind:value={email}
-						aria-describedby={`${emailId}-hint`}
+						oninput={() => (emailError = null)}
+						aria-invalid={emailError ? 'true' : undefined}
+						aria-describedby={emailError ? `${emailId}-error ${emailId}-hint` : `${emailId}-hint`}
 					/>
 					{#if roles}
 						<Segmented label="Role for the invite" bind:value={inviteRole} options={ROLE_OPTIONS} />
@@ -198,9 +214,10 @@
 						tone="accent"
 						type="submit"
 						icon="share"
-						disabled={!emailValid || busy || !cloud.online}>Share</Button
+						disabled={busy || !cloud.online}>Share</Button
 					>
 				</form>
+				{#if emailError}<p id={`${emailId}-error`} class="error-text text-sm" role="alert">{emailError}</p>{/if}
 				<p id={`${emailId}-hint`} class="muted text-sm">
 					They'll see “{name}” the next time they sign in to {appName} with this email. We don't send them an email, so let
 					them know.{inviteHint ? ` ${inviteHint}` : ''}
@@ -248,7 +265,10 @@
 								icon="x"
 								label={`Stop sharing with ${m.email}`}
 								disabled={busy || !cloud.online || isLastOwner(m)}
-								onclick={() => act(() => api.removeMember(m.id), `stop sharing with ${m.email}`)}
+								onclick={() => {
+									removing = m;
+									confirmOpen = true;
+								}}
 							/>
 						{/if}
 					</li>
@@ -265,9 +285,31 @@
 			{/if}
 		{:else if list}
 			<p class="muted text-sm">Not shared with anyone yet.</p>
+		{:else if !error}
+			<p class="muted text-sm" role="status">Loading who it's shared with…</p>
 		{/if}
 	{/if}
 	<ErrorMessage {error} action={errorAction} />
+	{#if loadFailed && cloud.online}
+		<div><Button onclick={() => load()} disabled={busy}>Try again</Button></div>
+	{/if}
+
+	<ConfirmDialog
+		bind:open={confirmOpen}
+		tone="danger"
+		title={`Stop sharing with ${removing?.email ?? ''}?`}
+		message={`They lose access to this ${nouns.singular}. To share it again, you'd invite them again.`}
+		confirmLabel="Stop sharing"
+		busyLabel="Stopping…"
+		errorAction={`stop sharing with ${removing?.email ?? 'them'}`}
+		onconfirm={async () => {
+			if (!removing) return;
+			await api.removeMember(removing.id);
+			sharedWith = null;
+			await load();
+		}}
+		onclosed={() => (removing = null)}
+	/>
 
 	{#snippet footer()}
 		<Button onclick={close}>Done</Button>

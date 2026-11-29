@@ -528,3 +528,11 @@ describe('ChoiceCards and Field group', () => {
 		expect(fieldset.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
 	});
 });
+
+describe('TextField inputClass', () => {
+	it('puts the class on the input, and class on the wrapper', () => {
+		const el = render(TextField, { label: 'Code', class: 'outer', inputClass: 'big-code' });
+		expect(el.querySelector('input')!.classList.contains('big-code')).toBe(true);
+		expect(el.querySelector('.field')!.classList.contains('outer')).toBe(true);
+	});
+});

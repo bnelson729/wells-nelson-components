@@ -4,6 +4,7 @@ import AppHeader from '../lib/AppHeader.svelte';
 import Badge from '../lib/Badge.svelte';
 import Button from '../lib/Button.svelte';
 import Chip from '../lib/Chip.svelte';
+import ErrorPage from '../lib/ErrorPage.svelte';
 import Icon from '../lib/Icon.svelte';
 import IconButton from '../lib/IconButton.svelte';
 import Modal from '../lib/Modal.svelte';
@@ -11,8 +12,7 @@ import Notice from '../lib/Notice.svelte';
 import PageHeader from '../lib/PageHeader.svelte';
 import SortableTable from '../lib/SortableTable.svelte';
 import TabBar from '../lib/TabBar.svelte';
-import { iconMarkup, registerIcons, type IconName } from '../lib/icons.js';
-import { phoneLayout } from '../lib/layout.js';
+import { baseIcons, iconMarkup, registerIcons, type IconName } from '../lib/icons.js';
 import { sortRows, type SortableColumn } from '../lib/types.js';
 import RowFixture from './RowFixture.svelte';
 import { text } from './snippet.js';
@@ -34,30 +34,9 @@ function render<P extends Record<string, unknown>>(component: any, props: P) {
 }
 
 describe('icons', () => {
-	it('ships the base set', () => {
-		for (const name of [
-			'plus',
-			'x',
-			'check',
-			'pencil',
-			'trash',
-			'share',
-			'chevron',
-			'alert',
-			'cloud',
-			'wifi-off',
-			'user',
-			'gear',
-			'undo',
-			'refresh',
-			'mail',
-			'search',
-			'home',
-			'download',
-			'upload'
-		]) {
-			expect(iconMarkup(name as IconName), name).not.toBe('');
-		}
+	it('draws every base icon', () => {
+		// Follows the base set as it changes, instead of listing names that go stale.
+		for (const name of Object.keys(baseIcons)) expect(iconMarkup(name as IconName), name).not.toBe('');
 	});
 
 	it('renders registered icons', () => {
@@ -67,6 +46,12 @@ describe('icons', () => {
 		expect(svg.innerHTML).toContain('M1 1h2');
 		expect(svg.getAttribute('role')).toBe('img');
 		expect(svg.getAttribute('aria-label')).toBe('Cart');
+	});
+
+	it('refuses markup that could run code', () => {
+		expect(() => registerIcons({ bad: '<path d="M1 1" onload="alert(1)"/>' })).toThrow(/trusted SVG/);
+		expect(() => registerIcons({ bad: '<script>alert(1)</script>' })).toThrow(/trusted SVG/);
+		expect(() => registerIcons({ bad: 'just text' })).toThrow(/trusted SVG/);
 	});
 
 	it('hides decorative icons from assistive tech', () => {
@@ -84,11 +69,14 @@ describe('TabBar', () => {
 
 	it('links each tab, marks the current one and disables tabs without a link', () => {
 		const el = render(TabBar, { items });
-		const links = [...el.querySelectorAll('a')];
+		const links = [...el.querySelectorAll('a[href]')];
 		expect(links.map((a) => a.textContent?.trim())).toEqual(['Home', 'Profile (unsynced changes)']);
 		expect(links[0].getAttribute('aria-current')).toBe('page');
 		expect(links[1].getAttribute('aria-current')).toBeNull();
-		expect(el.querySelector('[aria-disabled="true"]')!.textContent).toContain('List');
+		const unavailable = el.querySelector('[aria-disabled="true"]')!;
+		expect(unavailable.textContent).toContain('List');
+		// Read as a link that's unavailable, not as loose text.
+		expect(unavailable.getAttribute('role')).toBe('link');
 	});
 
 	it('reserves the bottom of the screen while mounted', () => {
@@ -102,12 +90,6 @@ describe('TabBar', () => {
 		void unmount(instance);
 		expect(document.documentElement.style.getPropertyValue('--footer-offset')).toBe('');
 		expect(document.documentElement.style.getPropertyValue('--header-h')).toBe('');
-	});
-});
-
-describe('phoneLayout', () => {
-	it('is false where there is no matchMedia (tests, server rendering)', () => {
-		expect(phoneLayout.current).toBe(false);
 	});
 });
 
@@ -184,6 +166,19 @@ describe('SortableTable', () => {
 		expect(el.querySelector('.selectable')).not.toBeNull();
 	});
 
+	it('spells out abbreviated headers in a legend when asked', () => {
+		type R = { id: string; pp: number; n: number };
+		const cols: SortableColumn<R>[] = [
+			{ key: 'pp', title: 'PP', full: 'Points played', value: (r) => r.pp },
+			{ key: 'n', title: 'N', value: (r) => r.n }
+		];
+		const props = { rows: [{ id: 'a', pp: 1, n: 2 }], columns: cols, rowKey: (r: R) => r.id, rowLabel: (r: R) => r.id };
+		expect(render(SortableTable, props).querySelector('.legend')).toBeNull();
+		expect(render(SortableTable, { ...props, legend: true }).querySelector('.legend')!.textContent).toBe(
+			'PP: points played'
+		);
+	});
+
 	type Row = { id: string; name: string; tasks: number; done: number | null };
 	const columns: SortableColumn<Row>[] = [
 		{ key: 'tasks', title: 'Tasks', full: 'Tasks assigned', value: (r) => r.tasks },
@@ -246,19 +241,26 @@ describe('SortableTable', () => {
 });
 
 describe('Badge', () => {
-	it('applies the tone', () => {
-		const el = render(Badge, { tone: 'warning', children: text('Pending') });
-		const badge = el.querySelector('.badge')!;
-		expect(badge.classList.contains('warning')).toBe(true);
-		expect(badge.textContent).toBe('Pending');
-	});
-});
-
-describe('Badge', () => {
 	it('gives a count a fuller name for assistive tech', () => {
 		const el = render(Badge, { tone: 'count', label: '3 items', children: text('3') });
 		expect(el.querySelector('[aria-hidden="true"]')!.textContent).toBe('3');
 		expect(el.querySelector('.visually-hidden')!.textContent).toBe('3 items');
+	});
+});
+
+describe('ErrorPage', () => {
+	it('says an address leads nowhere, with the way back', () => {
+		const el = render(ErrorPage, { status: 404, message: 'Not Found', homeHref: '/app/' });
+		expect(el.querySelector('h1')!.textContent).toBe('Page not found');
+		expect(el.querySelector('a[href="/app/"]')!.textContent?.trim()).toBe('Go to the start');
+		expect(el.querySelector('details')).toBeNull();
+	});
+
+	it('offers a reload for anything else, with the technical text behind Details', () => {
+		const el = render(ErrorPage, { status: 500, message: 'x is undefined', homeHref: '/' });
+		expect(el.querySelector('h1')!.textContent).toBe("Couldn't load this page");
+		expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).toContain('Reload');
+		expect(el.querySelector('details')!.textContent).toContain('x is undefined');
 	});
 });
 

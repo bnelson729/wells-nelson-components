@@ -4,6 +4,7 @@ export { default as Button, type ButtonVariant } from './Button.svelte';
 export { default as Chip } from './Chip.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as ErrorMessage } from './ErrorMessage.svelte';
+export { default as ErrorPage } from './ErrorPage.svelte';
 export { default as FatalError } from './FatalError.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as IconButton } from './IconButton.svelte';

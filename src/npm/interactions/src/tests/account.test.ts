@@ -56,7 +56,49 @@ describe('ShareModal', () => {
 
 		dialog.querySelector<HTMLButtonElement>('button[aria-label="Stop sharing with friend@x.com"]')!.click();
 		await settle();
+		// It asks first: removing someone cuts off their access.
+		expect(api.removeMember).not.toHaveBeenCalled();
+		const confirm = [...document.querySelectorAll('dialog[open]')].find((d) =>
+			d.textContent?.includes('Stop sharing with friend@x.com?')
+		)!;
+		expect(confirm.textContent).toContain('They lose access');
+		button(confirm, 'Stop sharing').click();
+		await settle();
 		expect(api.removeMember).toHaveBeenCalledWith('m2');
+	});
+
+	it('says it is loading, explains a bad address, and offers Try again after a failed load', async () => {
+		let fail = true;
+		let resolve: (m: Member[]) => void = () => {};
+		const api = fakeApi([]);
+		api.fetchMembers.mockImplementation(
+			() =>
+				new Promise<Member[]>((res, rej) => {
+					if (fail) rej(new Error('Failed to fetch'));
+					else resolve = res;
+				})
+		);
+		render(ShareModal, { ...base, location: 'cloud', cloud: fakeCloud(), members: api, onmakecloud: vi.fn() });
+		await settle();
+		const dialog = document.querySelector('dialog')!;
+		expect(dialog.textContent).toContain("Couldn't reach the server");
+		fail = false;
+		button(dialog, 'Try again').click();
+		await settle();
+		expect(dialog.textContent).toContain("Loading who it's shared with…");
+		resolve([{ id: 'm1', email: 'me@x.com', active: true }]);
+		await settle();
+		expect(dialog.textContent).toContain('Not shared with anyone yet.');
+
+		const input = dialog.querySelector<HTMLInputElement>('input[type=email]')!;
+		input.value = 'not-an-email';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		dialog.querySelector<HTMLFormElement>('form.invite')!.requestSubmit();
+		await settle();
+		expect(api.inviteMember).not.toHaveBeenCalled();
+		expect(dialog.querySelector('[role="alert"]')!.textContent).toContain('Enter a full email address');
+		expect(input.getAttribute('aria-invalid')).toBe('true');
 	});
 
 	it('says nobody is emailed, and confirms who it was shared with', async () => {
@@ -70,10 +112,10 @@ describe('ShareModal', () => {
 			onmakecloud: vi.fn()
 		});
 		await settle();
-		const dialog = [...document.querySelectorAll('dialog')].at(-1)!;
+		const dialog = document.querySelector('form.invite')!.closest('dialog')!;
 		const input = dialog.querySelector<HTMLInputElement>('input[type=email]')!;
 		expect(dialog.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Email address to share with');
-		const hint = document.getElementById(input.getAttribute('aria-describedby')!)!;
+		const hint = document.getElementById(input.getAttribute('aria-describedby')!.split(' ').at(-1)!)!;
 		expect(hint.textContent).toContain("We don't send them an email");
 		expect(hint.textContent).toContain('Use the address they sign in with.');
 

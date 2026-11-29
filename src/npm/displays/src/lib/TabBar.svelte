@@ -47,7 +47,8 @@
 				{@render content(item)}
 			</a>
 		{:else}
-			<span class="tab disabled" aria-disabled="true">{@render content(item)}</span>
+			<!-- No href yet: still named as a link, marked unavailable (a bare span reads as loose text). -->
+			<a class="tab disabled" role="link" aria-disabled="true">{@render content(item)}</a>
 		{/if}
 	{/each}
 </nav>
