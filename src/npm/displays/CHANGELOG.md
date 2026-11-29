@@ -3,7 +3,23 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
+
+- New `ErrorPage`: a site's `+error.svelte`, worded to the error template ("Page not found", or "Couldn't load
+  this page" with Reload and the technical text behind Details). **Sites:** use it in `src/routes/+error.svelte`.
+- New `duration(name)` and `reducedMotion`: the `--duration-*` tokens in milliseconds, 0 under reduced motion, for
+  Svelte transitions and animations, which the theme's reduced-motion rule doesn't reach.
+- New `listText(items, last = 'and')`: "Ana, Ben and Cy".
+- `SortableTable` `legend`: a line under the table spelling out short headers ("PP: points played"), for touch
+  screens where tooltips never show.
+- `TabBar`: a tab without a link is read as an unavailable link (`role="link"`, `aria-disabled`), not as loose
+  text.
+- `registerIcons` throws on markup that isn't SVG elements or could run code (a script, an event handler, a
+  `javascript:` link); icons are trusted markup only.
+- `.overline` sizes in `em` (0.75em, the same 0.75rem in body text), so it grows inside bigger text. **Sites:**
+  check overlines inside text that isn't 1rem.
+- Library gaps and small paddings use the `--space-*` scale (0.35 and 0.4rem became 0.5rem, 0.6rem gaps
+  0.75rem, 0.1 to 0.3rem became 0.25rem): spacing inside buttons, chips, notices and rows shifts slightly.
 
 ## 3.0.0 (2026-11-28)
 

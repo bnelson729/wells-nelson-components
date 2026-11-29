@@ -28,6 +28,7 @@ else `<package.json version>-local`). `pollUpdates` checks for a new deploy ever
 // vitest.config.js: Svelte without the SvelteKit plugin; $app/env stands in with version 'test'
 import { siteVitest } from '@wells-nelson/build-tools/vitest';
 export default siteVitest();
+// readMigrations(): supabase/migrations/*.sql in order, for the schema test (ONBOARDING.md §4)
 
 // eslint.config.js: no-floating-promises and no-unused-vars, type-aware, over src/
 import { siteEslint } from '@wells-nelson/build-tools/eslint';
@@ -116,7 +117,10 @@ registerAppShellCache({ sw: self, version, dev, files: [...immutable, ...assets]
 Navigations go to the network first, so starting the app online always loads the latest deploy;
 offline they fall back to the cached shell. A new worker skips waiting and takes over open
 pages. `networkOnly` paths are never cached (default: SvelteKit's `_app/version.json`, so
-`updated` from `$app/state` notices new deploys). `dev` caches nothing.
+`updated` from `$app/state` notices new deploys). `dev` caches nothing. Files are precached one at a time:
+one that fails is left for later (`onprecacheerror(failed)` hears about it, e.g. to `reportError`), and only a
+failed shell fails the install. `exclude: ['data/']` leaves large files out of the install; they're cached
+the first time the app fetches them.
 
 On activate a worker deletes only its own older caches (`<cachePrefix>-cache-*`). Give each app
 on an origin its own `cachePrefix`: GitHub Pages project sites of one user all share

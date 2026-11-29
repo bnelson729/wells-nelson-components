@@ -56,7 +56,9 @@
 	}
 
 	const legendItems = $derived(
-		columns.filter((c) => c.full && c.full !== c.title).map((c) => `${c.title}: ${c.full!.charAt(0).toLowerCase()}${c.full!.slice(1)}`)
+		columns
+			.filter((c) => c.full && c.full !== c.title)
+			.map((c) => `${c.title}: ${c.full!.charAt(0).toLowerCase()}${c.full!.slice(1)}`)
 	);
 
 	function cell(col: SortableColumn<T>, row: T) {

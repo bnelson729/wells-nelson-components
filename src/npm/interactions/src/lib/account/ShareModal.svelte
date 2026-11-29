@@ -209,12 +209,8 @@
 					{#if roles}
 						<Segmented label="Role for the invite" bind:value={inviteRole} options={ROLE_OPTIONS} />
 					{/if}
-					<Button
-						variant="solid"
-						tone="accent"
-						type="submit"
-						icon="share"
-						disabled={busy || !cloud.online}>Share</Button
+					<Button variant="solid" tone="accent" type="submit" icon="share" disabled={busy || !cloud.online}
+						>Share</Button
 					>
 				</form>
 				{#if emailError}<p id={`${emailId}-error`} class="error-text text-sm" role="alert">{emailError}</p>{/if}

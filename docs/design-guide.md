@@ -42,7 +42,11 @@ Every component follows these. A new one is reviewed against them (the pull requ
    wrong or the component needs context (as `ListRow` gives its icon buttons).
 10. **Only tokens.** No raw colors, font sizes, z-indexes or durations in component CSS.
 11. **Every state is designed:** hover, focus-visible, active, disabled, busy, error, empty, read-only,
-    long content, forced colors and reduced motion. Each appears on the sandbox's States page.
+    long content, forced colors and reduced motion. Each appears on the sandbox's States page. This holds
+    for a site's own components too: a picked card, a found letter or a selected tile drawn only with
+    color, a background or a shadow disappears in forced colors (Windows high contrast). Give every
+    selected, checked, pressed or current state an outline or border in `Highlight`, or a mark that isn't
+    color, under `@media (forced-colors: active)`.
 12. **Changes follow semver from the changelog.** Additive is minor, behavior or visual fixes are patch,
     anything a site must change is major. A rename ships as a deprecated alias with a development warning
     (`deprecated()`) for at least one minor, with a codemod in `scripts/codemods/`.
@@ -91,6 +95,9 @@ used as text on surfaces, `--on-<role>` for content on a solid `--<role>` fill. 
 | On/off that applies right away                              | `Toggle`                                                     | `Checkbox`                            |
 | On/off next to a title, where room is short                 | `IconButton pressed`                                         |                                       |
 | A row's state, or picking several things                    | `Checkbox` (`block` for a whole row)                         |                                       |
+| A box for a whole group whose items are partly picked       | `Checkbox indeterminate` (a dash; "mixed" to screen readers) | an empty box beside a "3 of 6" count  |
+| A labelled set of controls (a group of checkboxes)          | `Field group` (a fieldset and legend)                        | a hand-built `<fieldset>`             |
+| One of several options that each need a sentence            | `ChoiceCards`                                                | a grid of `aria-pressed` buttons      |
 | One of two to five short options, all visible               | `Segmented` (`size="sm"` inside a row)                        | `SelectField`                         |
 | One of a fixed list                                         | `SelectField`                                                | a hand-built `<select>`               |
 | Pick an existing thing or create one by typing              | `Combobox`                                                   |                                       |
@@ -102,12 +109,14 @@ used as text on surfaces, `--on-<role>` for content on a solid `--<role>` fill. 
 | Something that can be undone                                | `UndoStack` + `UndoButton`                                    | a confirmation                        |
 | Something the person should know (failed, pending, worked)  | `Notice`                                                     | a `.notice` div                       |
 | An error after an action                                    | `ErrorMessage`                                               | raw `error.message`                   |
+| The site's error page (`+error.svelte`)                     | `ErrorPage`                                                  | SvelteKit's default page              |
+| Names or words in a sentence ("Ana, Ben and Cy")            | `listText()` (counts: `plural()`)                            | `join(' and ')`                       |
 | Status of a thing ("Pending", "Default")                    | `Badge`                                                      |                                       |
 | A list of content (tasks, entries)                          | `ul.lines` of `ListRow`s, `ListHeading` between groups        | cards per row                         |
 | A list of places to go (projects)                           | `.card` + `.row-card` links                                   |                                       |
 | Groups of rows that collapse                                | `CollapsibleSection`                                          |                                       |
 | Active and inactive things (members)                        | `ActiveList`                                                  |                                       |
-| Numbers to compare                                          | `SortableTable`, `Leaderboards`                               |                                       |
+| Numbers to compare                                          | `SortableTable` (`legend` for short headers), `Leaderboards`  | meaning only in a header's tooltip    |
 
 ## Patterns
 
@@ -120,6 +129,22 @@ used as text on surfaces, `--on-<role>` for content on a solid `--<role>` fill. 
 - Touch targets are at least `--tap` (44px) square.
 - Fixed bottom UI (search bar, Undo) leaves room with a spacer and sits above a `TabBar` through
   `--footer-offset`.
+
+### Big screens
+
+The library is built for phone-sized pages. A site with a big screen (a TV board, a scoreboard, a
+presenter view, a laptop that a room looks at) adds to it rather than stretching it:
+
+- **Size in `em` inside a scaled area.** Give the area one font size and size everything in it in `em`:
+  `--text-*` are `rem` and stay phone-sized on a TV. `.overline` is in `em`, so it scales with the text
+  around it.
+- **A screen that must fill its box** (a board shown full-screen and as a small preview) sizes with
+  container-query units: `container-type: size` on the box, `font-size: 6cqmin` inside it.
+- **A second type scale** for that area lives in the site's `app.css`, named by meaning
+  (`--display-hero`, `--display-lg`, …), and its style guide says where it applies.
+- **A wider page** is a site token (`--wide-w: 84rem` on that page), not a changed `--content-w`, which
+  modals and other library pieces read.
+- When a second site needs the same big-screen scale, it moves into the theme as `--display-*` tokens.
 
 ### Rows
 
@@ -173,6 +198,14 @@ used as text on surfaces, `--on-<role>` for content on a solid `--<role>` fill. 
 
 - Deletes that can't be undone ask in a `ConfirmDialog tone="danger"`: a question as the title, the thing
   named in its message, the verb repeated on the button ("Delete project").
+- **Confirm, undo or neither** (one rule for every site):
+
+  | The action                                                                      | Do                                          |
+  | ------------------------------------------------------------------------------- | ------------------------------------------- |
+  | Loses something for good, or for other people (delete, end a game, remove a person, stop sharing) | `ConfirmDialog tone="danger"`, naming what goes |
+  | Frequent and reversible (tick, delete one row of many, remove a saved name)      | do it, and offer Undo (`UndoStack`)         |
+  | Leaves something that can be joined or opened again (leave a running session)    | confirm only while something is in progress |
+  | Changes nothing that can't be changed back (sort, filter, collapse)             | neither                                     |
 - Deletes that need a choice (move the contents or delete them) can use a two-step inline flow instead,
   where the second step is the confirmation.
 - Deleted things disappear immediately.
@@ -188,12 +221,16 @@ used as text on surfaces, `--on-<role>` for content on a solid `--<role>` fill. 
 
 - Frequent, reversible actions show Undo (8 seconds, kept while hovered or focused) instead of asking.
 - Unavailable actions are disabled with a short reason next to them, not hidden.
-- Errors appear next to what failed, in plain words (`ErrorMessage`); a field's error is its `error`.
+- Errors appear next to what failed, in plain words (`ErrorMessage`); a field's error is its `error`. A
+  page that can't load is the site's `+error.svelte` with `ErrorPage`.
 - Empty states say what to do next.
 
 ### Motion and touch
 
 - Motion is short (`--duration-fast` for state changes) and turns off under reduced motion.
+- Svelte transitions and animations (`transition:`, `in:`, `out:`, `animate:`) don't follow the theme's
+  reduced-motion rule, which covers CSS only: give them `duration('fast' | 'normal')` from `displays`,
+  which is 0 under reduced motion (`in:fly={{ y: 8, duration: duration() }}`).
 - Apps (`touch-app`) don't select text on a long press, except in fields and `.selectable` content, and
   dim a pressed control right away.
 
@@ -271,7 +308,10 @@ A dialog over the page (native `<dialog>`: top layer, Escape closes, background 
 
 - **Checkbox:** a row's state, or one of several choices saved with a form. `description` adds a second
   line, `children` richer content, `block` makes a whole line one checkbox, `tone="muted"` a gray tick
-  for done things.
+  for done things. `indeterminate` draws a dash for a group's box when some of its items are picked
+  (screen readers say "mixed"); ticking it picks them all. Put a group of checkboxes in `Field group`.
+- **ChoiceCards:** one of several options that each need a sentence (a plan, a template, a mode): a
+  radio group of cards with a `title` and `description`. Two to five short options are `Segmented`.
 - **Toggle:** a setting that applies immediately (`role="switch"`).
 - **Segmented:** two to five short, mutually exclusive options, all visible; `size="sm"` inside a row.
 - **Accessibility:** each stretches a real, invisible `<input>` over the whole control; states stay

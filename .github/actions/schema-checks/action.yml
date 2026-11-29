@@ -22,7 +22,7 @@ inputs:
     required: false
     default: 'false'
   part:
-    description: "Which checks to run: all, lint (security lint only) or errors (reported errors only)"
+    description: 'Which checks to run: all, lint (security lint only) or errors (reported errors only)'
     required: false
     default: all
 

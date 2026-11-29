@@ -70,7 +70,9 @@
 			aria-required={required || undefined}
 			{...rest}
 		/>
-		<span class="box-cell" aria-hidden="true"><span class="box"><Icon name="check" size={16} /><span class="dash"></span></span></span>
+		<span class="box-cell" aria-hidden="true"
+			><span class="box"><Icon name="check" size={16} /><span class="dash"></span></span></span
+		>
 		{#if !hideLabel}
 			<span class="text">
 				<span class="name"

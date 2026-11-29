@@ -151,7 +151,12 @@
 			{ value: 'd', title: LONG, description: LONG }
 		]}
 	/>
-	<ChoiceCards label="Choice cards with an error" value={null} error="Pick one." options={[{ value: 'a', title: 'Only' }]} />
+	<ChoiceCards
+		label="Choice cards with an error"
+		value={null}
+		error="Pick one."
+		options={[{ value: 'a', title: 'Only' }]}
+	/>
 	<div class="row">
 		<Toggle label="Off" />
 		<Toggle label="On" checked />

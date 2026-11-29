@@ -45,12 +45,7 @@
 </script>
 
 {#if group}
-	<fieldset
-		class={['field', 'group', className]}
-		aria-describedby={control['aria-describedby']}
-		aria-invalid={control['aria-invalid']}
-		aria-required={control['aria-required']}
-	>
+	<fieldset class={['field', 'group', className]} aria-describedby={control['aria-describedby']}>
 		<FieldLabel as="legend" {label} {hideLabel} {required} {optional} />
 		{@render children(control)}
 		<FieldMessage id={messageId} {error} {hint} />

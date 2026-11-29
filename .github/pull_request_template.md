@@ -14,7 +14,7 @@ For a new or changed component ([CONTRIBUTING.md](../CONTRIBUTING.md#checklist-f
 - [ ] Follows the [API conventions](../docs/design-guide.md#conventions-for-component-apis).
 - [ ] Only tokens in its CSS.
 - [ ] `FieldProps` for form controls; other attributes passed on; `class` accepted.
-- [ ] States visible in forced colors; motion uses the duration tokens.
+- [ ] States visible in forced colors; motion uses the duration tokens (Svelte transitions use `duration()`).
 - [ ] Its states are on the sandbox's States page (and the visual baselines updated if it's meant to look
       different).
 - [ ] A test, a README entry, and a line in the design guide.

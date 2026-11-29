@@ -19,7 +19,8 @@ sentences. Second person ("you", "your"). Apps don't speak as "we"; a company we
 | Destructive | Exact about what goes and whether it comes back | "“Home” and all its tasks will be deleted for everyone it's shared with. This can't be undone." |
 | Sensitive | Matter-of-fact, options first | "Someone removed your access to “Home”. You can keep a local-only copy, or remove it from this device." |
 
-No exclamation marks. No jargon: say "storage on this device", not "database"; "sync", not "replicate".
+No exclamation marks, except to celebrate: a win, a finished puzzle, a high score ("You got it!",
+"Ana wins!"). Never in errors, rejections, warnings or instructions. No jargon: say "storage on this device", not "database"; "sync", not "replicate".
 
 ## Terms
 
@@ -55,7 +56,8 @@ No exclamation marks. No jargon: say "storage on this device", not "database"; "
 - One ellipsis character (…) for work in progress ("Saving…") and for choices that need more ("Project…").
 - A middle dot ( · ) separates metadata and page-title parts ("Tasks · Home · To Do"); an em dash with spaces
   ( — ) sets off an aside; an en dash marks scores and ranges ("8–7", "Jul 11 – Jul 12").
-- No Oxford comma ("projects, tasks and notes").
+- No Oxford comma ("projects, tasks and notes"). Join names and other words with `listText()`
+  ("Ana, Ben and Cy"; `listText(names, 'or')` for a choice), never by hand.
 
 ## Numbers, dates and times
 
@@ -82,6 +84,9 @@ No exclamation marks. No jargon: say "storage on this device", not "database"; "
 "Couldn't save the task. Check your connection and try again." Show it with `ErrorMessage`: messages written
 for people (`userError`) show as they are; anything else becomes "Couldn't {action}. Try again in a moment."
 with the technical text behind "Details". Never join a raw message into a sentence.
+
+**Error page:** a site's `+error.svelte` is `ErrorPage`: "Page not found" for an unknown address, else
+"Couldn't load this page" with Reload and the way back to the start, the technical text behind "Details".
 
 **Field error:** an instruction. "Add a name." / "Use a whole number, up to 4 digits." / "Pick a project, or
 type a new one." Shown on Save (and when leaving a field after a Save attempt), next to the field, tied with

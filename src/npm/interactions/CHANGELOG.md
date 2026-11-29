@@ -3,7 +3,18 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
+
+- `Checkbox` `indeterminate` (bindable): a dash for "partly picked", "mixed" to screen readers, kept in forced
+  colors. Ticking it clears it.
+- New `ChoiceCards`: one of several options that each need a sentence, a radio group of cards with a title and
+  description, and the chosen card ringed in forced colors.
+- `Field` `group`: a `<fieldset>` and `<legend>` around several controls, the hint and error tied to the group.
+- `TextField` `inputClass`: a class on the `<input>` itself.
+- `ShareModal`: stopping sharing asks first (`ConfirmDialog`); "Loading who it's shared with…" while the list
+  loads; Try again after a failed load; Share stays enabled and a bad address gets "Enter a full email
+  address…" instead of nothing happening.
+- Fields, `Segmented` and the account cards use the `--space-*` scale.
 
 ## 3.0.0 (2026-11-28)
 

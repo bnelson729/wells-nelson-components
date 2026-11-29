@@ -15,7 +15,8 @@ Every form control shares `FieldProps`: `label` (required; `hideLabel` keeps it 
 placeholder that disappears when typing) and `disabled`. The hint or error is tied to the control with
 `aria-describedby`, an error sets `aria-invalid` and is announced.
 
-- `TextField`: text. Other attributes go to the `<input>`; `readonly` shows the value as plain text.
+- `TextField`: text. Other attributes go to the `<input>`; `readonly` shows the value as plain text;
+  `inputClass` puts a class on the `<input>` itself (`class` goes on the wrapper).
 - `SelectField`: one of a fixed list (`options: { value, label }[]`, `bind:value`, `onchange`).
 - `Field`: label, hint and error around any other control, which gets its id and ARIA attributes from the
   snippet's argument:
@@ -26,8 +27,14 @@ placeholder that disappears when typing) and `disabled`. The hint or error is ti
   </Field>
   ```
 
+  `group` labels several controls at once: a `<fieldset>` with the label as its `<legend>`, the hint and
+  error tied to the group (a set of checkboxes).
+
 - `Checkbox`: `description` (a second line), `children` (rich content for the label), `block` (the whole
-  row is the checkbox, box in the row's first column), `tone="muted"` for a gray tick.
+  row is the checkbox, box in the row's first column), `tone="muted"` for a gray tick, `indeterminate`
+  (bindable) for a group's box when some of its items are picked: a dash, "mixed" to screen readers.
+- `ChoiceCards`: one of several options that each need a sentence (`options: { value, title, description?,
+  disabled? }[]`, `bind:value`, `onchange`, `minWidth`): a radio group of cards.
 - `Toggle`: a switch for settings that apply at once.
 - `Segmented`: one of a few, all visible; `size="sm"` for a compact choice inside a row.
 - `Combobox`: type to filter, offers "Create …"; `onchange(choice)`; plus `sameName`. It follows the
@@ -181,7 +188,8 @@ shape. Wording comes from `nouns` (`{ singular: 'project', plural: 'projects' }`
 deletes site data after 7 days without a visit, and says how to keep it. `AppVersion`'s `links` puts the
 privacy policy and terms under the version. `ContainerEditModal`'s `children` adds the app's own settings.
 
-`ShareModal` tells people that sharing sends no email ("We don't send them an email, so let them know"); give
+`ShareModal` asks before it stops sharing with someone, says when it's loading, offers Try again when the
+list can't load, and explains an address that isn't one. It tells people that sharing sends no email ("We don't send them an email, so let them know"); give
 `inviteHint` to add which address to use (for example when sign-in is Google only). With `roles`, `ShareModal`
 shows a role picker and protects the last owner, and
 `ContainerEditModal` offers "Leave" instead of "Delete" while other owners remain. Without roles

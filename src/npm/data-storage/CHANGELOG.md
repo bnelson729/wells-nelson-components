@@ -3,6 +3,18 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
+## Unreleased (minor)
+
+- New `@wells-nelson/data-storage/core`: error reporting, `envConfig` and `Persisted` without the sync stack.
+  `rxdb`, `rxjs`, `@tanstack/db` and `@tanstack/rxdb-db-collection` are optional peers: a site that only imports
+  `/core` can uninstall them. **Sites:** a site without synced storage switches its imports to `/core`.
+- `report_client_error` caps each signed-in user at 30 reports an hour and signed-out callers at 100 together
+  (300 in all, as before), so one client can't silence everyone's reports. **Sites:** carry the new function
+  and the `client_errors_user_idx` index into the next migration (see the README's generated SQL).
+- `ownership: 'user'` schemas add a restrictive "no anonymous users" policy to every table. **Sites:** carry it
+  into the next migration of a user-owned schema.
+- The start-up restore waits at most 3 s (was 5 s) before `app.restored` turns true.
+
 ## 1.2.6 (2026-11-24)
 
 - `insertDoc` and `bulkWrite` show a row again when its id was deleted in the last week. A deleted id stays

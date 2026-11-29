@@ -4,8 +4,13 @@ Offline-first storage for apps whose data lives in **containers** (a project, a 
 every other row and are what gets shared. Local data is always on the device; signed-in users
 also get a per-user cloud database replicated to Supabase.
 
-Peer dependencies: `svelte`, `rxdb`, `rxjs`, `@tanstack/db`, `@tanstack/rxdb-db-collection`,
-`@supabase/supabase-js`. Keep `"overrides": { "rxdb": "$rxdb" }` in the app.
+Peer dependencies: `svelte`, `@supabase/supabase-js`, and for synced storage `rxdb`, `rxjs`, `@tanstack/db`
+and `@tanstack/rxdb-db-collection` (optional peers: install them, pinned exactly, when the site uses
+`createSyncedStore`). Keep `"overrides": { "rxdb": "$rxdb" }` in the app.
+
+A site without synced storage imports `@wells-nelson/data-storage/core` instead: `envConfig`, `reportError`,
+`remoteReporter`, `setErrorReporter`, `userError`, `Persisted` and the rest of error reporting, with none of
+the sync stack, which it then doesn't install.
 
 ## Set up
 
@@ -176,8 +181,16 @@ With the default `ownership: 'members'`, what it sets up besides the tables:
   themselves.
 - The members RPC's `active` means "signed in since being invited" (only owners see it, with roles),
   so it never reveals whether an email has an account.
-- `client_errors` and `report_client_error(...)`: write-only error reports, capped at 300 an hour and
-  kept 30 days (in both modes).
+- `client_errors` and `report_client_error(...)`: write-only error reports, capped at 300 an hour in all,
+  30 an hour per signed-in user and 100 an hour for signed-out callers together, and kept 30 days (in both
+  modes). **Carry over** into a site's next migration: the new `report_client_error` body and
+  `create index if not exists client_errors_user_idx on <schema>.client_errors (user_id, created_at);`.
+- With `ownership: 'user'`, every table also gets a restrictive "no anonymous users" policy (anonymous
+  sign-in is project-wide; nothing here is for anonymous visitors). **Carry over** into a site's next
+  migration for each of its tables:
+  `create policy "no anonymous users" on <schema>.<table> as restrictive for all to authenticated using
+  (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);`. In `members` mode memberships go
+  through a confirmed email, which anonymous users never have.
 - `anon` loses table access even where the schema's defaults grant it (Supabase's `public` schema).
 
 Check a site's migrations against its RxDB schemas in a unit test: `schemaMismatches(collections, schemas,

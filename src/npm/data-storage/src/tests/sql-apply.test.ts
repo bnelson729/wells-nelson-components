@@ -101,13 +101,16 @@ describe('generated migration on a fresh database', () => {
 		await db.exec(`select set_config('test.jwt', '', false)`);
 		await db.exec(`drop policy "no anonymous users" on public.tasks`);
 		expect((await db.query(lint('public'))).rows).toEqual([
-			{ format: 'Policy "owner only" on public.tasks lets anonymous users in: add the restrictive "no anonymous users" policy' }
+			{
+				format:
+					'Policy "owner only" on public.tasks lets anonymous users in: add the restrictive "no anonymous users" policy'
+			}
 		]);
 		expect((await db.query(lint('public', true))).rows).toEqual([]);
 		await db.close();
 	}, 30_000);
 
-	it('caps error reports per caller, so one client cannot use up everyone else\'s share', async () => {
+	it("caps error reports per caller, so one client cannot use up everyone else's share", async () => {
 		const db = await supabaseLike();
 		await db.exec(generateMigration(base));
 		const report = `select public.report_client_error('app', '1', 'sync', 'boom', '', '/')`;
