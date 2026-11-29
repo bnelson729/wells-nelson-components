@@ -20,12 +20,15 @@
 		required = false,
 		optional = false,
 		class: className,
+		inputClass,
 		...rest
 	}: Omit<HTMLInputAttributes, 'class'> &
 		FieldProps & {
 			value?: string;
 			/** Last resort: a class on the root element. */
 			class?: string;
+			/** A class on the <input> itself, for a site's own look (a big code entry, a search box). */
+			inputClass?: string;
 		} = $props();
 
 	const id = $props.id();
@@ -36,6 +39,7 @@
 	<FieldLabel {label} for={id} {hideLabel} {required} {optional} />
 	<input
 		{id}
+		class={inputClass}
 		bind:value
 		aria-required={required || undefined}
 		aria-invalid={error ? 'true' : undefined}
@@ -49,6 +53,6 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: var(--space-2);
 	}
 </style>

@@ -93,6 +93,6 @@
 		line-height: 1.5;
 	}
 	li + li {
-		margin-top: 0.4rem;
+		margin-top: var(--space-2);
 	}
 </style>

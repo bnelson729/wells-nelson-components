@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	errorText,
 	formatDate,
@@ -8,6 +8,7 @@ import {
 	formatRecent,
 	formatTime,
 	isUserFacing,
+	listText,
 	plural,
 	rawErrorText,
 	userError
@@ -53,6 +54,16 @@ describe('plural', () => {
 	});
 });
 
+describe('listText', () => {
+	it('joins names without an Oxford comma', () => {
+		expect(listText([])).toBe('');
+		expect(listText(['Ana'])).toBe('Ana');
+		expect(listText(['Ana', 'Ben'])).toBe('Ana and Ben');
+		expect(listText(['Ana', 'Ben', 'Cy'])).toBe('Ana, Ben and Cy');
+		expect(listText(['Ana', '', 'Cy'], 'or')).toBe('Ana or Cy');
+	});
+});
+
 describe('dates and times', () => {
 	const now = new Date(2026, 10, 22, 15, 4).getTime(); // Sun, Nov 22, 2026, 3:04 PM
 
@@ -90,5 +101,35 @@ describe('dates and times', () => {
 
 	it('writes long dates for policy pages', () => {
 		expect(formatLongDate(new Date(2026, 10, 22).getTime())).toBe('November 22, 2026');
+	});
+});
+
+describe('duration', () => {
+	it('matches the theme tokens, and is 0 under reduced motion', async () => {
+		const { readFileSync } = await import('node:fs');
+		const { join } = await import('node:path');
+		const { DURATIONS, duration } = await import('../lib/motion.js');
+		const css = readFileSync(join(import.meta.dirname, '../lib/theme.css'), 'utf8');
+		for (const [name, ms] of Object.entries(DURATIONS)) {
+			const token = new RegExp(`--duration-${name}:\\s*([\\d.]+)s;`).exec(css);
+			expect(token, `--duration-${name}`).not.toBeNull();
+			expect(Math.round(Number(token![1]) * 1000)).toBe(ms);
+		}
+		expect(duration()).toBe(250);
+		const original = window.matchMedia;
+		window.matchMedia = ((q: string) =>
+			({
+				matches: q.includes('reduce'),
+				media: q,
+				addEventListener() {},
+				removeEventListener() {}
+			}) as unknown as MediaQueryList) as typeof window.matchMedia;
+		try {
+			vi.resetModules();
+			const fresh = await import('../lib/motion.js');
+			expect(fresh.duration('fast')).toBe(0);
+		} finally {
+			window.matchMedia = original;
+		}
 	});
 });

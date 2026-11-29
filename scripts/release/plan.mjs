@@ -7,7 +7,9 @@
  * package's bump comes from its CHANGELOG.md: the heading `## Unreleased (patch|minor|major)`.
  *
  * Fails when a package to release has no Unreleased entries, when its heading names no bump, or
- * when an entry starts with **Breaking:** and the bump isn't major.
+ * when an entry starts with **Breaking:** and the bump isn't major. Also fails, for any package, when
+ * entries under Unreleased were already published by its latest release (its changelog was never
+ * cut): releasing them again would repeat that release's bump. `sync-changelogs.mjs` fixes it.
  *
  * Writes `packages=<JSON array>` and `increments=<JSON object>` to $GITHUB_OUTPUT, and prints the
  * reasoning. With `--check` (pull requests), it only checks the changed packages and writes nothing.
@@ -15,8 +17,10 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
 	PACKAGES,
+	alreadyReleased,
 	changedSince,
 	changelogPath,
+	gitShow,
 	gitTags,
 	incrementFor,
 	latestVersion,
@@ -66,6 +70,16 @@ if (input === 'all') {
 
 const changelogs = Object.fromEntries(selected.map((pkg) => [pkg, readFileSync(changelogPath(pkg), 'utf8')]));
 const problems = selected.flatMap((pkg) => releaseProblems(pkg, changelogs[pkg], manualIncrement));
+for (const pkg of PACKAGES) {
+	const tag = lastTag(pkg);
+	if (!tag) continue;
+	const path = changelogPath(pkg);
+	const stale = alreadyReleased(readFileSync(path, 'utf8'), gitShow(tag, path));
+	if (stale.length)
+		problems.push(
+			`${pkg}: ${stale.length} entr${stale.length === 1 ? 'y' : 'ies'} under Unreleased in ${path} ${stale.length === 1 ? 'was' : 'were'} already released as ${tag}. Run node scripts/release/sync-changelogs.mjs and commit the result.`
+		);
+}
 if (problems.length) {
 	for (const p of problems) console.error(`::error::${p}`);
 	process.exit(1);

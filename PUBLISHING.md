@@ -17,10 +17,12 @@ public npm registry with its own version.
 - The changelog is checked on every pull request and before releasing: a package whose shipped files
   changed needs entries under that heading, the heading must name the bump, and an entry starting with
   `**Breaking:**` can only be released in a major. A failed check stops the release.
-- After publishing, the workflow turns the Unreleased heading into `## <version> (<date>)`
-  ([scripts/release/cut-changelog.mjs](scripts/release/cut-changelog.mjs)) and pushes that commit to
-  `main`. The release tag stays on the commit that was built. If `main` is protected, let GitHub Actions
-  bypass the rule, or move the heading by hand when the run warns that it couldn't.
+- After a release, the released entries still sit under Unreleased on `main` (it only takes pull requests,
+  so the workflow can't commit there). The next pull request moves them:
+  `node scripts/release/sync-changelogs.mjs` puts each release's entries under `## <version> (<date>)`
+  (it reads each tag's changelog, so fetch the tags first) and starts Unreleased again at `(patch)`. The
+  changelog check fails, on pull requests and before releasing, while any entry is still under Unreleased
+  after its release, so the same entries can't be released twice with the same bump.
 - The workflow writes the version into `package.json` only for the publish (in the repo it stays
   `0.0.0`), publishes, then pushes the tag.
 - Packages publish one at a time in dependency order (`displays` before `interactions`).

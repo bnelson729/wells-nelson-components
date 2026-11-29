@@ -177,11 +177,11 @@
 	.storage {
 		display: flex;
 		align-items: flex-start;
-		gap: 0.4rem;
+		gap: var(--space-2);
 	}
 	.storage :global(svg) {
 		flex: none;
-		margin-top: 0.15rem;
+		margin-top: var(--space-1);
 	}
 	.actions {
 		display: flex;

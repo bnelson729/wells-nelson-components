@@ -47,7 +47,8 @@
 				{@render content(item)}
 			</a>
 		{:else}
-			<span class="tab disabled" aria-disabled="true">{@render content(item)}</span>
+			<!-- No href yet: still named as a link, marked unavailable (a bare span reads as loose text). -->
+			<a class="tab disabled" role="link" aria-disabled="true">{@render content(item)}</a>
 		{/if}
 	{/each}
 </nav>
@@ -74,7 +75,7 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.15rem;
+		gap: var(--space-1);
 		height: var(--tabbar-h);
 		color: var(--muted);
 		font-size: var(--text-xs);

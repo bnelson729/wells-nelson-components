@@ -4,9 +4,12 @@ name: Site database
 #   backup     pg_dump of the schema, restored into a scratch Postgres to prove it restores, then
 #              encrypted and kept as a workflow artifact for 30 days. Skipped with `backup: false`,
 #              for a site whose data is short-lived and not worth keeping.
-#   checks     keeps the project awake (free projects pause after a week without traffic), fails
-#              if a table lacks row level security or anything is open to signed-out callers, and
-#              fails when the site reported errors in the last day (so GitHub emails you).
+#   checks     keeps the project awake (free projects pause after a week without traffic), and
+#              fails if a table lacks row level security, anything is open to signed-out callers, or
+#              a policy lets anonymous sign-ins in (`anonymous-users: true` for a schema meant for them).
+#   client-errors  fails when the site reported errors in the last day (so GitHub emails you), and
+#              says when the report cap dropped some. Its own job, so a red run says which it was:
+#              the site has errors to triage, or the checks themselves broke.
 #
 # Call it from the site's .github/workflows/database.yml (build-tools template `database.yml`):
 #
@@ -44,6 +47,10 @@ on:
         description: Run the backup job (false for a site whose data isn't worth keeping)
         type: boolean
         default: true
+      anonymous-users:
+        description: The schema is built for anonymous sign-in (a site without accounts); skips the lint rule that every policy refuses anonymous users
+        type: boolean
+        default: false
       pg-major:
         description: Postgres major version of the client tools and the scratch database (match Supabase's)
         type: string
@@ -106,3 +113,21 @@ jobs:
           schema: ${{ inputs.schema }}
           db-url: ${{ vars.SUPABASE_DB_URL }}
           password: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          allow-anonymous: ${{ inputs.anonymous-users }}
+          part: lint
+
+  client-errors:
+    name: client errors
+    runs-on: ubuntu-latest
+    environment: database
+    steps:
+      - uses: bnelson729/wells-nelson-components/.github/actions/postgres-client@v2
+        with:
+          pg-major: ${{ inputs.pg-major }}
+
+      - uses: bnelson729/wells-nelson-components/.github/actions/schema-checks@v2
+        with:
+          schema: ${{ inputs.schema }}
+          db-url: ${{ vars.SUPABASE_DB_URL }}
+          password: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          part: errors

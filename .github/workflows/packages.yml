@@ -7,8 +7,8 @@ name: Packages
 # is released when its shipped files changed since its last tag; its next version comes from
 # reecetech/version-increment. The bump comes from the package's CHANGELOG.md heading
 # `## Unreleased (patch|minor|major)`; an entry marked **Breaking:** must be in a major. A manual run
-# can choose the bump. After publishing, the Unreleased heading becomes the version's and is
-# committed to main.
+# can choose the bump. After a release, the next pull request moves the released entries under the
+# version's heading (scripts/release/sync-changelogs.mjs; the changelog check asks for it).
 # Setup (npm org, auth, GitHub settings): see PUBLISHING.md.
 
 on:
@@ -291,27 +291,14 @@ jobs:
           git tag -a "$TAG" -m "$TAG"
           git push origin "refs/tags/$TAG"
 
-      # The release's changelog heading: "## Unreleased (…)" becomes "## <version> (<date>)", on
-      # main's latest commit (an earlier package in this run may have cut its own). The tag stays on
-      # the commit that was built, which is also what npm records. A push with GITHUB_TOKEN starts
-      # no workflow run. If main is protected, let GitHub Actions bypass it.
-      - name: Cut the changelog
+      # The changelog isn't cut here: main only takes pull requests, so a push from this job is refused.
+      # The changelog check on the next pull request (and before the next release) finds the entries
+      # this release published still under Unreleased, and asks for scripts/release/sync-changelogs.mjs,
+      # which moves them under this version's heading.
+      - name: Changelog reminder
         env:
-          PKG: ${{ matrix.package }}
-          VERSION: ${{ steps.version.outputs.version }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          git reset --hard
-          for attempt in 1 2 3; do
-            git fetch origin main
-            git checkout -B changelog-cut origin/main
-            node scripts/release/cut-changelog.mjs "$PKG" "$VERSION"
-            if git diff --quiet; then exit 0; fi
-            git commit -am "Changelog: $TAG"
-            if git push origin HEAD:main; then exit 0; fi
-            git reset --hard origin/main
-          done
-          echo "::warning::Couldn't push the changelog for $TAG; move its Unreleased heading by hand."
+        run: echo "Released $TAG. In the next pull request, run node scripts/release/sync-changelogs.mjs to give it its changelog section." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summary
         run: echo "Published [\`${{ steps.version.outputs.tag }}\`](https://www.npmjs.com/package/${{ steps.meta.outputs.name }}/v/${{ steps.version.outputs.version }})" >> "$GITHUB_STEP_SUMMARY"

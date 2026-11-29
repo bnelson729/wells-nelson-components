@@ -59,7 +59,7 @@
 	}
 	li {
 		position: relative;
-		padding: 0.15rem 0;
+		padding: var(--space-1) 0;
 	}
 	li > span {
 		display: inline-flex;

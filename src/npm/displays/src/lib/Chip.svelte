@@ -38,7 +38,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.35rem;
+		gap: var(--space-2);
 		min-height: var(--chip-h, var(--tap, 2.75rem));
 		min-width: var(--chip-h, var(--tap, 2.75rem));
 		padding: 0 var(--space-4);

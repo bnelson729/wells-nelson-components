@@ -35,7 +35,7 @@
 		font-size: var(--text-xs);
 		font-weight: var(--weight-bold);
 		line-height: 1.4;
-		padding: 0.1rem var(--space-2);
+		padding: var(--space-1) var(--space-2);
 		border-radius: 1rem;
 		white-space: nowrap;
 		/* A long status is cut short rather than pushing its row wider. */
@@ -66,7 +66,7 @@
 	}
 	.count {
 		min-width: 1.6rem;
-		padding: 0 0.45rem;
+		padding: 0 var(--space-2);
 		background: var(--surface-2);
 		color: var(--muted);
 		font-size: var(--text-xs);

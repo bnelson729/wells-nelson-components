@@ -1,4 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -17,4 +19,25 @@ export function siteVitest({ environment = 'node' }: { environment?: 'node' | 'j
 			server: { deps: { inline: [/@wells-nelson\//] } }
 		}
 	};
+}
+
+/**
+ * A site's SQL migrations, in the order they're applied (by file name), for the schema test every
+ * site has:
+ *
+ *   import { schemaMismatches } from '@wells-nelson/data-storage/sql';
+ *   import { readMigrations } from '@wells-nelson/build-tools/vitest';
+ *   import { store } from './store';
+ *
+ *   it('the migrations match the RxDB schemas', () => {
+ *     const { collections, schemas, supabaseSchema } = store.config;
+ *     expect(schemaMismatches(collections, schemas, readMigrations(), supabaseSchema)).toEqual([]);
+ *   });
+ */
+export function readMigrations(dir = 'supabase/migrations'): string[] {
+	const folder = resolve(dir);
+	return readdirSync(folder)
+		.filter((f) => f.endsWith('.sql'))
+		.sort()
+		.map((f) => readFileSync(join(folder, f), 'utf8'));
 }

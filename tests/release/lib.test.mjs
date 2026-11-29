@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+	alreadyReleased,
 	compareVersions,
 	cutChangelog,
 	incrementFor,
 	latestVersion,
+	moveReleasedEntries,
+	newestHeadingVersion,
 	preparePackageJson,
 	readUnreleased,
 	releaseProblems,
@@ -137,5 +140,44 @@ describe('cutChangelog', () => {
 
 	it('leaves a changelog without an Unreleased section alone', () => {
 		assert.equal(cutChangelog(released, '1.0.1', '2026-11-25'), null);
+	});
+});
+
+describe('changelogs a release never cut', () => {
+	const head = '# Changelog\n\nIntro.\n\n';
+	const old = '## 1.0.0 (2026-01-01)\n\n- First.\n';
+	const at2 = `${head}## Unreleased (major)\n\n2.0: a new start.\n\n- **Breaking:** renamed.\n- Added a thing,\n  over two lines.\n\n${old}`;
+	const at3 = `${head}## Unreleased (major)\n\n2.0: a new start.\n\n- **Breaking:** renamed.\n- Fixed a slip.\n- Added a thing,\n  over two lines.\n\n${old}`;
+	const now = `${head}## Unreleased (major)\n\n2.0: a new start.\n\n- **Breaking:** renamed.\n- Fixed a slip.\n- Added a thing,\n  over two lines.\n- Not released yet.\n\n${old}`;
+
+	it('finds the entries the latest release already published', () => {
+		assert.deepEqual(alreadyReleased(now, at3), [
+			'2.0: a new start.',
+			'- **Breaking:** renamed.',
+			'- Fixed a slip.',
+			'- Added a thing,\n  over two lines.'
+		]);
+		assert.deepEqual(alreadyReleased(now, null), []);
+		const cut = `${head}## Unreleased (patch)\n\n- Not released yet.\n\n## 3.0.0 (2026-02-02)\n\n- Fixed a slip.\n`;
+		assert.deepEqual(alreadyReleased(cut, at3), []);
+	});
+
+	it('moves each entry under the oldest release that had it', () => {
+		const releases = [
+			{ version: '2.0.0', date: '2026-02-01', text: at2 },
+			{ version: '3.0.0', date: '2026-02-02', text: at3 }
+		];
+		assert.equal(
+			moveReleasedEntries(now, releases),
+			`${head}## Unreleased (major)\n\n- Not released yet.\n\n## 3.0.0 (2026-02-02)\n\n- Fixed a slip.\n\n` +
+				`## 2.0.0 (2026-02-01)\n\n2.0: a new start.\n\n- **Breaking:** renamed.\n- Added a thing,\n  over two lines.\n\n${old}`
+		);
+	});
+
+	it('starts Unreleased again at patch when everything was released', () => {
+		const next = moveReleasedEntries(at3, [{ version: '3.0.0', date: '2026-02-02', text: at3 }]);
+		assert.ok(next.startsWith(`${head}## Unreleased (patch)\n\n## 3.0.0 (2026-02-02)\n\n2.0: a new start.`));
+		assert.equal(moveReleasedEntries(next, [{ version: '3.0.0', date: '2026-02-02', text: at3 }]), null);
+		assert.equal(newestHeadingVersion(next), '3.0.0');
 	});
 });

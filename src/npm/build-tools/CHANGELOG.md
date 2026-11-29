@@ -1,9 +1,21 @@
 # Changelog: @wells-nelson/build-tools
 
-The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the release
-turns it into `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
+The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
+next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
 ## Unreleased (minor)
+
+- `registerAppShellCache` precaches one file at a time: a missing file no longer leaves the app without offline
+  support (only a failed shell fails the install). `onprecacheerror(failed)` reports the rest; `exclude` leaves
+  path prefixes (e.g. `data/`) out of the install, cached when first fetched.
+- `/vitest` `readMigrations(dir)`: a site's migrations in order, for its schema test.
+- The shared site CI fails on a `^` or `~` range over a pre-release dependency, and with `max-chunk-kb` on a
+  build whose largest JavaScript file is over budget (the size is on the run's summary either way). The
+  Database workflow runs the client-error digest in its own **client errors** job, warns when the report cap
+  dropped reports, and its security lint fails on a policy that lets anonymous sign-ins in (`anonymous-users:
+  true` for a schema built for them). Takes effect when the `v2` tag moves. **Sites:** pin pre-releases first.
+
+## 1.3.0 (2026-11-25)
 
 - New `wn-check-design` (and `checkDesign`): the design check. Raw colors in components and styles reaching into
   library internals are errors; literal font sizes and z-indexes are warnings (`--strict` makes them errors,

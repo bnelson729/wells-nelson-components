@@ -70,6 +70,17 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 	return `${count} ${count === 1 ? one : many}`;
 }
 
+/**
+ * Names (or any words) as one phrase, the way the content style writes lists: "Ana", "Ana and
+ * Ben", "Ana, Ben and Cy" (no Oxford comma). `last` joins the final two: "or" for a choice.
+ * Empty items are skipped; an empty list gives "".
+ */
+export function listText(items: readonly string[], last = 'and'): string {
+	const words = items.filter((s) => s.trim() !== '');
+	if (words.length <= 1) return words[0] ?? '';
+	return `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`;
+}
+
 // ---------------------------------------------------------------- dates and times
 
 const LOCALE = 'en-US';

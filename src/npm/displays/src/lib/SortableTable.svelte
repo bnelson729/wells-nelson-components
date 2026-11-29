@@ -4,7 +4,9 @@
 
 	/**
 	 * Table with a pinned first column that scrolls sideways on small screens. Tap a header to
-	 * sort by it, tap again to flip. Rows without a value sort last.
+	 * sort by it, tap again to flip. Rows without a value sort last. `legend` spells out the
+	 * abbreviated headers under the table ("PP: points played · …"), for touch screens, where the
+	 * headers' tooltips never show.
 	 */
 	let {
 		title,
@@ -16,6 +18,7 @@
 		sortKey = $bindable(),
 		descending = $bindable(true),
 		emptyText = 'Nothing to show yet.',
+		legend = false,
 		empty,
 		class: className
 	}: {
@@ -30,6 +33,8 @@
 		sortKey?: string;
 		descending?: boolean;
 		emptyText?: string;
+		/** A line under the table naming every column whose `full` differs from its `title`. */
+		legend?: boolean;
 		/** Shown instead of `emptyText` when there are no rows, for more than a sentence. */
 		empty?: Snippet;
 		/** Last resort: a class on the root element. */
@@ -49,6 +54,12 @@
 			descending = true;
 		}
 	}
+
+	const legendItems = $derived(
+		columns
+			.filter((c) => c.full && c.full !== c.title)
+			.map((c) => `${c.title}: ${c.full!.charAt(0).toLowerCase()}${c.full!.slice(1)}`)
+	);
 
 	function cell(col: SortableColumn<T>, row: T) {
 		if (col.display) return col.display(row);
@@ -97,10 +108,17 @@
 				</tbody>
 			</table>
 		</div>
+		{#if legend && legendItems.length}<p class="legend">{legendItems.join(' · ')}</p>{/if}
 	{/if}
 </section>
 
 <style>
+	.legend {
+		margin: 0;
+		padding: var(--space-2) var(--space-4) var(--space-3);
+		font-size: var(--text-sm);
+		color: var(--muted);
+	}
 	.table-card {
 		margin-bottom: var(--space-4);
 		overflow: hidden;
@@ -123,7 +141,7 @@
 	}
 	th,
 	td {
-		padding: 0.45rem 0.6rem;
+		padding: var(--space-2) 0.6rem;
 		border-top: 1px solid var(--border);
 		text-align: right;
 		white-space: nowrap;
@@ -134,7 +152,7 @@
 		padding: 0;
 	}
 	thead th.name {
-		padding: 0.45rem var(--space-3);
+		padding: var(--space-2) var(--space-3);
 	}
 	thead button {
 		width: 100%;

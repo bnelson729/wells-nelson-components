@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { siteKit } from '../kit.js';
-import { siteVitest } from '../vitest.js';
+import { readMigrations, siteVitest } from '../vitest.js';
 
 const site = (env = '') => {
 	const root = mkdtempSync(join(tmpdir(), 'site-'));
@@ -48,5 +48,15 @@ describe('siteVitest', () => {
 				existsSync(config.resolve.alias['$app/env'])
 		).toBe(true);
 		expect(config.test.include).toEqual(['src/**/*.test.ts']);
+	});
+});
+
+describe('readMigrations', () => {
+	it('reads the .sql files in the order they apply', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'migrations-'));
+		writeFileSync(join(dir, '0002_more.sql'), 'two');
+		writeFileSync(join(dir, '0001_init.sql'), 'one');
+		writeFileSync(join(dir, 'README.md'), 'not sql');
+		expect(readMigrations(dir)).toEqual(['one', 'two']);
 	});
 });

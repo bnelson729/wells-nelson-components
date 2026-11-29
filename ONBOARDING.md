@@ -159,9 +159,13 @@ process.stdout.write(generateMigration({
 - List **every** column except `id`, including `updated_at`; nothing is added for you. For one container per
   user, pass `ownership: 'user'` (and the same to the store).
 - Append any site-specific rules to the file; prefer `as restrictive` policies, which narrow the generated ones.
-- Add `src/lib/schema.test.ts`: read every file in `supabase/migrations/` in order and expect
-  `schemaMismatches(store.config.collections, store.config.schemas, files, store.config.supabaseSchema)` (from
-  `@wells-nelson/data-storage/sql`) to equal `[]`. A column added on one side only then fails the tests.
+- Add `src/lib/schema.test.ts`: expect `schemaMismatches(store.config.collections, store.config.schemas,
+  readMigrations(), store.config.supabaseSchema)` (`schemaMismatches` from `@wells-nelson/data-storage/sql`,
+  `readMigrations` from `@wells-nelson/build-tools/vitest`, which reads `supabase/migrations/` in order) to equal
+  `[]`. A column added on one side only then fails the tests.
+- A site with no accounts that turns on anonymous sign-in (it's project-wide) calls the Database workflow with
+  `anonymous-users: true`. Every other schema's policies must refuse anonymous users, and the nightly lint fails
+  on one that doesn't; the generated SQL does it for you.
 - Changes go in `0002_<what>.sql` and later (see [OPERATIONS.md](OPERATIONS.md#migrations)).
 
 The site keeps no operations SQL: the nightly Database workflow runs this repository's [ops/sql](ops/sql) for
@@ -178,7 +182,10 @@ in this repository's tests (`sql-apply.test.ts`); to check a site's own addition
   without a label. `BottomNav.svelte` wraps `TabBar` with the same destinations.
 - Profile: `AccountPanel` for apps (sync status, sign-out, `DeviceDataCard` for backups). A site with no containers
   of its own composes `SignInCard` (`emailLink={false}` for Google only) with its own cards.
-- `+error.svelte` for unknown addresses: GitHub Pages serves `404.html` (the SPA shell) for every path.
+- `+error.svelte` for unknown addresses: GitHub Pages serves `404.html` (the SPA shell) for every path. It's
+  `<ErrorPage status={page.status} message={page.error?.message} homeHref={resolve('/')} />` from `displays`.
+- A site that only reports errors (no synced storage) imports from `@wells-nelson/data-storage/core` and leaves
+  RxDB, TanStack DB and rxjs out of its dependencies.
 - Logic that decides things (what a screen starts with, what an action changes) goes in plain TypeScript or a
   small rune class next to the domain code, with unit tests; the page wires it to markup.
 
@@ -196,11 +203,44 @@ workflow here, and every site gets it once `v2` moves (see CONTRIBUTING.md).
 
 Write `README.md` (what it is, how it's organized), `CONTRIBUTING.md` (branches and pull requests, local
 development, tests, configuration, the site's Supabase setup; link [OPERATIONS.md](OPERATIONS.md) for the
-database, deploys and releases), `docs/spec.md` (what it does) and `docs/style.md` (how it looks and behaves).
+database, deploys and releases), `docs/spec.md` (what it does), `docs/style.md` (how it looks and behaves: only
+what's particular to the site, with a link to this repository's design guide and content style, and a **Words**
+section for the site's own terms), `docs/user-journeys.md` (the journeys its end-to-end tests follow) and
+`CLAUDE.md` for AI agents. Every site's `CLAUDE.md` looks the same, so agents find things in the same place:
+
+```markdown
+# Notes for AI agents
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to work on this repository, [docs/spec.md](docs/spec.md) for what
+the app does and [docs/style.md](docs/style.md) for how it looks. The shared design is the library's
+docs/design-guide.md (its "Choosing a component" table first) and docs/content-style.md.
+
+- Before pushing, run what CI runs: `npm run check && npm run lint && npm run format:check && npm run check:design
+  && npm test && npm run build`, and `npm run test:e2e` when the site has it.
+- <the site's own rules>
+```
+
+The site's pull request template carries the library's checklist for its own components too: states visible in
+forced colors, motion through `duration()` and the duration tokens, and the design check passing.
 
 Manual steps to list for the owner are in [OPERATIONS.md](OPERATIONS.md#repository-settings), plus, in Supabase:
 run the migration, expose the schema (**Data API → Exposed schemas**), and add the site's URLs to the auth
 **Redirect URLs** (and the Google OAuth client's JavaScript origins).
+
+## Before launch
+
+The steps each new site has missed. Check them before the site is public:
+
+- [ ] Listed wherever the other sites are listed (a product page or card, with a screenshot).
+- [ ] The privacy policy and terms cover what it collects and who it's for (children, accounts or none,
+      anonymous sign-in), and list it; links to them through `AppVersion`'s `links` (`PRIVACY_URL`, `TERMS_URL`).
+- [ ] An axe spec in its end-to-end tests (`@axe-core/playwright` on every main screen, light and dark), and
+      `layoutProblems(page, { phoneWidth: 390 })` on its phone screens.
+- [ ] Pre-release dependencies pinned exactly (the shared CI fails on `^` over an `-rc`), and only the peers it
+      uses installed.
+- [ ] `docs/user-journeys.md`, `CLAUDE.md` and a `docs/style.md` with a Words section (above).
+- [ ] The Database workflow runs nightly and its first run is green (or its client errors triaged).
+- [ ] The usage counts, once the sites have them.
 
 ## 7. Trying unreleased package changes
 

@@ -99,8 +99,11 @@ export function makeStore() {
 	});
 }
 
-/** Poll until `fn` returns a truthy value (TanStack DB persists to RxDB asynchronously). */
-export async function eventually<T>(fn: () => Promise<T> | T, timeout = 2000): Promise<T> {
+/**
+ * Poll until `fn` returns a truthy value (TanStack DB persists to RxDB asynchronously). CI runners
+ * are slower and shared, so the budget is 10 s there and 2 s here.
+ */
+export async function eventually<T>(fn: () => Promise<T> | T, timeout = process.env.CI ? 10_000 : 2000): Promise<T> {
 	const end = Date.now() + timeout;
 	for (;;) {
 		const value = await fn();

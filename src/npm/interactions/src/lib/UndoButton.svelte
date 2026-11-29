@@ -36,7 +36,7 @@
 		z-index: var(--z-floating);
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		max-width: calc(100vw - 2rem);
 		min-height: var(--tap, 2.75rem);
 		padding: 0 var(--space-4);
@@ -52,7 +52,7 @@
 	.what {
 		min-width: 0;
 		max-width: 14rem;
-		margin-right: 0.35rem;
+		margin-right: var(--space-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

@@ -15,6 +15,7 @@
 	import {
 		ActiveList,
 		Checkbox,
+		ChoiceCards,
 		CollapsibleSection,
 		Combobox,
 		SelectField,
@@ -134,11 +135,28 @@
 	<div class="row">
 		<Checkbox label="Unchecked" />
 		<Checkbox label="Checked" checked />
+		<Checkbox label="Partly picked" indeterminate />
 		<Checkbox label="Muted" checked tone="muted" />
 		<Checkbox label="Disabled" disabled />
 		<Checkbox label="With error" error="Tick this." />
 	</div>
 	<Checkbox label="With a description" description="Second line" />
+	<ChoiceCards
+		label="Choice cards"
+		value="b"
+		options={[
+			{ value: 'a', title: 'Plain', description: 'A short description.' },
+			{ value: 'b', title: 'Chosen', description: 'The picked card.' },
+			{ value: 'c', title: 'Disabled', description: "Can't be picked.", disabled: true },
+			{ value: 'd', title: LONG, description: LONG }
+		]}
+	/>
+	<ChoiceCards
+		label="Choice cards with an error"
+		value={null}
+		error="Pick one."
+		options={[{ value: 'a', title: 'Only' }]}
+	/>
 	<div class="row">
 		<Toggle label="Off" />
 		<Toggle label="On" checked />

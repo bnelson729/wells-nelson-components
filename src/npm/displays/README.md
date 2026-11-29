@@ -61,7 +61,7 @@ user, wifi-off, x. Register app icons at startup, and declare them so their name
 
 ```ts
 import { registerIcons } from '@wells-nelson/displays';
-registerIcons({ calendar: '<rect …/>', folder: '<path …/>' }); // 24x24, stroke-based
+registerIcons({ calendar: '<rect …/>', folder: '<path …/>' }); // 24x24, stroke-based; trusted markup only
 
 declare module '@wells-nelson/displays' {
 	interface AppIcons {
@@ -107,6 +107,7 @@ of text.
 	rowKey={(s) => s.id}
 	rowLabel={(s) => s.name}
 	sortKey="assigned"
+	legend
 	columns={[
 		{ key: 'assigned', title: 'Tasks', full: 'Tasks assigned', value: (s) => s.assigned },
 		{ key: 'donePct', title: 'Done %', value: (s) => s.donePct, display: (s) => `${s.donePct}%` }
@@ -144,6 +145,9 @@ of text.
 
 <!-- An error in plain words, with the technical text behind "Details". -->
 <ErrorMessage {error} action="save the task" />
+
+<!-- The site's +error.svelte: "Page not found", or "Couldn't load this page" with Reload. -->
+<ErrorPage status={page.status} message={page.error?.message} homeHref={resolve('/')} />
 ```
 
 ## Wording helpers
@@ -156,6 +160,7 @@ What every app says the same way (see [docs/content-style.md](../../../docs/cont
   else reads "Couldn't {action}. Try again in a moment." `rawErrorText(err)` keeps the original for Details,
   logs and reports. `ErrorMessage` and `ConfirmDialog` use these.
 - `plural(n, 'task')`: "1 task", "3 tasks".
+- `listText(['Ana', 'Ben', 'Cy'])`: "Ana, Ben and Cy" (no Oxford comma); `listText(names, 'or')` for a choice.
 - Dates and times, US English: `formatTime` ("9:00 AM"), `formatDate` ("Sat, Jun 7", with the year when it
   isn't this year), `formatDateTime` ("Sat, Jun 7, 9:00 AM"), `formatRecent` ("Today at 3:04 PM") and
   `formatLongDate` ("November 22, 2026", for policy pages).
@@ -207,3 +212,16 @@ outside clicks off altogether. It opens with focus on an `autofocus` element, el
 keyboard) the first field, else the first footer button, which for `ConfirmDialog` is Cancel.
 
 All controls are at least `--tap` (44px) in both directions where they're tapped.
+
+## Motion
+
+`duration('instant' | 'fast' | 'normal')` is the `--duration-*` token in milliseconds, or 0 when the system
+asks for reduced motion (`reducedMotion.current`). The theme's reduced-motion rule covers CSS only; Svelte's
+`transition:`, `in:`, `out:` and `animate:` run through the Web Animations API, so give them `duration()`:
+`in:fly={{ y: 8, duration: duration() }}`.
+
+## Icons are trusted markup
+
+`Icon` renders registered markup as HTML. Register only SVG written into the app's source, never text from
+people, the database or another site; `registerIcons` throws on markup that isn't SVG elements or could run
+code (a script, an event handler, a `javascript:` link).

@@ -73,11 +73,11 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: var(--space-2);
 		min-width: 0;
 	}
 	.segmented > :global(legend) {
-		margin-bottom: 0.35rem;
+		margin-bottom: var(--space-2);
 	}
 	.options {
 		display: flex;

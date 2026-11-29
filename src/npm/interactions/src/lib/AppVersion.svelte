@@ -82,7 +82,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		text-align: center;
 	}
 	.line,

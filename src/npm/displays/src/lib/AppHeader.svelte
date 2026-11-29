@@ -141,7 +141,7 @@
 		min-height: var(--tap, 2.75rem);
 		min-width: var(--tap, 2.75rem);
 		font-weight: var(--weight-heavy);
-		font-size: 1.35rem; /* the brand mark has its own size */
+		font-size: 1.35rem; /* design-allow: the brand mark has its own size */
 		letter-spacing: 0.02em;
 		color: var(--accent-text);
 		text-decoration: none;
@@ -149,7 +149,7 @@
 	nav {
 		display: flex;
 		align-items: center;
-		gap: 0.1rem;
+		gap: var(--space-1);
 	}
 	/* labels="current": labeled buttons other than the current page's show just their icon. */
 	.labels-current :global(.icon-btn.labeled:not(.current)) {
@@ -166,7 +166,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		min-width: var(--tap, 2.75rem);
 		height: var(--tap, 2.75rem);
 		border-radius: calc(var(--tap, 2.75rem) / 2);
@@ -174,7 +174,7 @@
 		text-decoration: none;
 	}
 	.profile.labeled {
-		padding: 0 0.85rem 0 0.3rem;
+		padding: 0 0.85rem 0 var(--space-1);
 	}
 	.labels-current .profile.labeled:not(.current) {
 		padding: 0;
@@ -221,7 +221,7 @@
 			padding-left: 0.6rem;
 		}
 		.brand {
-			font-size: 1.15rem;
+			font-size: 1.15rem; /* design-allow: the brand mark, smaller on phones */
 		}
 	}
 </style>

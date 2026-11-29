@@ -120,7 +120,7 @@
 	.labeled {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		width: auto;
 		padding: 0 0.85rem 0 0.6rem;
 		border-radius: calc(var(--tap, 2.75rem) / 2);

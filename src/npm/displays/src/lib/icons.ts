@@ -58,12 +58,24 @@ export type IconName = BaseIconName | (keyof AppIcons & string);
 
 const registry = new Map<string, string>(Object.entries(baseIcons));
 
+/** Markup that could run code: a script or foreign element, an event handler, a `javascript:` link. */
+const UNSAFE = /<\s*(script|foreignObject|iframe)\b|\son\w+\s*=|javascript:/i;
+
 /**
  * Add (or replace) icons. Values are the inner SVG markup for a 24x24 viewBox, stroke-based.
  * Call once at startup, before anything renders them.
+ *
+ * **Trusted markup only.** `Icon` renders it as HTML (`{@html}`), so pass only markup written into
+ * the app's source: never text from people, the database or another site. Markup that isn't SVG
+ * elements, or that could run code (a script, an event handler, a `javascript:` link), is refused
+ * with an error.
  */
 export function registerIcons(icons: Partial<Record<IconName, string>> & Record<string, string>) {
-	for (const [name, markup] of Object.entries(icons)) registry.set(name, markup);
+	for (const [name, markup] of Object.entries(icons)) {
+		if (!markup.trimStart().startsWith('<') || UNSAFE.test(markup))
+			throw new Error(`registerIcons: "${name}" isn't plain SVG markup. Icons take trusted SVG elements only.`);
+		registry.set(name, markup);
+	}
 }
 
 /** The SVG markup for an icon, or '' when the name isn't registered (`Icon` warns in development). */

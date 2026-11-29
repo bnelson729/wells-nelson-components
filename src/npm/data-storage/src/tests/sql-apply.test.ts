@@ -5,11 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { generateMigration, schemaMismatches, type MigrationConfig } from '../lib/sql.js';
 
 /** The library's nightly security lint (ops/sql), for a schema. */
-const lint = (schema: string) =>
-	readFileSync(resolve(process.cwd(), '../../../ops/sql/security-lint.sql'), 'utf8').replaceAll(
-		":'schema'",
-		`'${schema}'`
-	);
+const lint = (schema: string, allowAnonymous = false) =>
+	readFileSync(resolve(process.cwd(), '../../../ops/sql/security-lint.sql'), 'utf8')
+		.replaceAll(":'schema'", `'${schema}'`)
+		.replaceAll(":'allow_anonymous'", `'${allowAnonymous}'`);
 
 const as = async (db: PGlite, uid: string, sql: string) => {
 	await db.exec(`set role authenticated; select set_config('test.uid', '${uid}', false);`);
@@ -35,6 +34,7 @@ create role service_role nologin;
 create schema auth;
 create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('test.jwt', true), ''), '{}')::jsonb $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on all functions in schema auth to anon, authenticated;
 create publication supabase_realtime;
@@ -89,6 +89,40 @@ describe('generated migration on a fresh database', () => {
 		await expect(
 			as(db, B, `insert into public.tasks (id, project_id, title) values ('t2', '${A}', 'Sneak')`)
 		).rejects.toThrow();
+		await db.close();
+	}, 30_000);
+
+	it('keeps anonymous sign-ins out of a user-owned schema, and the lint catches a policy that lets them in', async () => {
+		const db = await supabaseLike();
+		await db.exec(generateMigration({ ...base, ownership: 'user' }));
+		await db.exec(`insert into auth.users values ('${A}', null, null, now())`);
+		await db.exec(`select set_config('test.jwt', '{"is_anonymous": true}', false)`);
+		await expect(as(db, A, `insert into public.projects (id, name) values ('${A}', 'Mine')`)).rejects.toThrow();
+		await db.exec(`select set_config('test.jwt', '', false)`);
+		await db.exec(`drop policy "no anonymous users" on public.tasks`);
+		expect((await db.query(lint('public'))).rows).toEqual([
+			{
+				format:
+					'Policy "owner only" on public.tasks lets anonymous users in: add the restrictive "no anonymous users" policy'
+			}
+		]);
+		expect((await db.query(lint('public', true))).rows).toEqual([]);
+		await db.close();
+	}, 30_000);
+
+	it("caps error reports per caller, so one client cannot use up everyone else's share", async () => {
+		const db = await supabaseLike();
+		await db.exec(generateMigration(base));
+		const report = `select public.report_client_error('app', '1', 'sync', 'boom', '', '/')`;
+		for (let i = 0; i < 35; i++) await as(db, A, report);
+		for (let i = 0; i < 5; i++) await as(db, B, report);
+		const counts = await db.query<{ user_id: string; n: number }>(
+			'select user_id::text, count(*)::int as n from public.client_errors group by user_id order by user_id'
+		);
+		expect(counts.rows).toEqual([
+			{ user_id: A, n: 30 },
+			{ user_id: B, n: 5 }
+		]);
 		await db.close();
 	}, 30_000);
 

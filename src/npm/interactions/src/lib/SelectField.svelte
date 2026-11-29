@@ -66,7 +66,7 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: var(--space-2);
 	}
 	select {
 		width: 100%;

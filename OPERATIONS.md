@@ -67,11 +67,14 @@ Two jobs, for the site's schema, using SQL from this repository's [`ops/sql/`](o
   and kept as the `<schema>-backup` artifact for 30 days.
   A site whose data is short-lived (nothing worth restoring) calls the workflow with `backup: false`, which
   skips this job.
-- **checks:** a request to the project so a free-plan project isn't paused after a quiet week; the
+- **checks:** a request to the project so a free-plan project isn't paused after a quiet week, and the
   [security lint](ops/sql/security-lint.sql) (a table without row-level security, anything signed-out callers
-  can reach other than `report_client_error`, a security-definer function without a fixed `search_path`);
-  and the [client errors](ops/sql/client-errors.sql) of the last 24 hours. Lint problems and client errors
-  fail the run, so GitHub emails you; the run's summary lists them.
+  can reach other than `report_client_error`, a security-definer function without a fixed `search_path`, a
+  policy that lets anonymous sign-ins in; `anonymous-users: true` skips the last for a schema built for them).
+  A red **checks** job means the checks found a problem or broke.
+- **client errors:** the [client errors](ops/sql/client-errors.sql) of the last 24 hours, and a warning when
+  the report cap dropped some. A red **client errors** job means the site reported errors: triage them that
+  day (the run's summary lists them). Either job failing fails the run, so GitHub emails you.
 
 ### The database environment
 
@@ -118,7 +121,7 @@ again. Shared containers come back, because membership is by email.
 ## Client errors
 
 Sites report failed local writes, sync errors and crashes to `<schema>.client_errors` (through
-`report_client_error`, capped at 300 reports an hour and kept 30 days). Only the service role can read them:
+`report_client_error`, capped at 300 reports an hour in all, 30 per signed-in user and 100 for signed-out callers together, and kept 30 days). Only the service role can read them:
 
 ```sql
 select created_at, version, kind, message, path from <schema>.client_errors order by created_at desc limit 50;

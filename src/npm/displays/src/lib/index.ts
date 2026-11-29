@@ -4,6 +4,7 @@ export { default as Button, type ButtonVariant } from './Button.svelte';
 export { default as Chip } from './Chip.svelte';
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as ErrorMessage } from './ErrorMessage.svelte';
+export { default as ErrorPage } from './ErrorPage.svelte';
 export { default as FatalError } from './FatalError.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as IconButton } from './IconButton.svelte';
@@ -25,6 +26,7 @@ export {
 	type IconButtonTone
 } from './context.js';
 export { deprecated, devWarn } from './deprecate.js';
+export { DURATIONS, duration, reducedMotion, type DurationName } from './motion.js';
 export { PHONE_LAYOUT_QUERY, PHONE_MAX_WIDTH, phoneLayout } from './layout.js';
 export {
 	baseIcons,
@@ -48,6 +50,7 @@ export {
 	formatTime,
 	isUserFacing,
 	knownErrorText,
+	listText,
 	plural,
 	rawErrorText,
 	userError,
