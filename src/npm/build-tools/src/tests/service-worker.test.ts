@@ -9,7 +9,10 @@ function fakeCaches() {
 		const store = stores.get(name)!;
 		const key = (r: Request | string) => (typeof r === 'string' ? r : r.url);
 		return {
-			addAll: async (urls: string[]) => urls.forEach((u) => store.set(u, new Response(`cached ${u}`))),
+			add: async (u: string) => {
+				if (u.includes('missing')) throw new TypeError('Failed to fetch');
+				store.set(u, new Response(`cached ${u}`));
+			},
 			match: async (r: Request | string) => store.get(key(r)),
 			put: async (r: Request | string, res: Response) => void store.set(key(r), res)
 		};
@@ -77,6 +80,29 @@ describe('registerAppShellCache', () => {
 		await done;
 		expect((await caches.keys()).sort()).toEqual(['demo-cache-v2', 'other-app-cache-7']);
 		expect(sw.clients.claim).toHaveBeenCalled();
+	});
+
+	it('precaches what it can when a file is missing, and reports the rest', async () => {
+		const sw = fakeSw(SCOPE);
+		const onprecacheerror = vi.fn();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		registerAppShellCache({ sw, version: '1', files: ['a.js', 'missing.js'], onprecacheerror });
+		let done: Promise<unknown> = Promise.resolve();
+		sw.listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => (done = p) });
+		await done;
+		expect([...caches.stores.get('app-cache-1')!.keys()]).toEqual([`${SCOPE}a.js`, SCOPE]);
+		expect(onprecacheerror).toHaveBeenCalledWith([`${SCOPE}missing.js`]);
+		expect(sw.skipWaiting).toHaveBeenCalled();
+	});
+
+	it('leaves excluded paths out of the install', () => {
+		const { precache } = registerAppShellCache({
+			sw: fakeSw(SCOPE),
+			version: '1',
+			files: ['a.js', 'data/words.json', 'data/maps/us.json'],
+			exclude: ['data/']
+		});
+		expect(precache).toEqual([`${SCOPE}a.js`, SCOPE]);
 	});
 
 	it('leaves cross-origin and non-GET requests to the network', async () => {

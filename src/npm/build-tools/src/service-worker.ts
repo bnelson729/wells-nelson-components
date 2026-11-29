@@ -1,6 +1,8 @@
 /**
  * Offline-first app shell for a SvelteKit service worker. Everything the app needs is precached
- * on install; navigations go to the network first (so starting the app online always
+ * on install, one file at a time, so one missing file costs only that file's offline copy (the
+ * shell itself must cache, or the install fails and the previous worker stays). `exclude` leaves
+ * large data out of the install: it's cached the first time the app loads it. Navigations go to the network first (so starting the app online always
  * loads the latest deploy) and fall back to the cached shell (the app root) offline. A new
  * deploy's worker installs, skips waiting and takes over open pages straight away. Cross-origin
  * requests (Supabase, Google avatars) are left to the network.
@@ -56,6 +58,16 @@ export interface AppShellCacheOptions {
 	 * new deploys instead of the first answer it ever cached.
 	 */
 	networkOnly?: string[];
+	/**
+	 * Path prefixes (relative to the scope) left out of the install, e.g. `['data/']` for word lists
+	 * or maps a visit may never need. They're cached when first fetched, like any other file.
+	 */
+	exclude?: string[];
+	/**
+	 * Called after an install with the files that couldn't be precached (e.g. to report them with
+	 * `reportError`). The install still succeeds; they're cached when the app next fetches them.
+	 */
+	onprecacheerror?: (failed: string[]) => void;
 }
 
 export function registerAppShellCache({
@@ -64,7 +76,9 @@ export function registerAppShellCache({
 	files,
 	cachePrefix = 'app',
 	dev = false,
-	networkOnly = ['_app/version.json']
+	networkOnly = ['_app/version.json'],
+	exclude = [],
+	onprecacheerror
 }: AppShellCacheOptions) {
 	const CACHE = `${cachePrefix}-cache-${version}`;
 	if (dev) {
@@ -83,13 +97,25 @@ export function registerAppShellCache({
 	// The app root serves the SPA shell (index.html on GitHub Pages, the fallback page elsewhere).
 	const SHELL = scope.href;
 	const NETWORK_ONLY = new Set(networkOnly.map((p) => new URL(p, scope).pathname));
-	const PRECACHE = files.map((f) => new URL(typeof f === 'string' ? f : f.path, scope).href).concat(SHELL);
+	const EXCLUDED = exclude.map((p) => new URL(p, scope).pathname);
+	const PRECACHE = files
+		.map((f) => new URL(typeof f === 'string' ? f : f.path, scope))
+		.filter((u) => !EXCLUDED.some((prefix) => u.pathname.startsWith(prefix)))
+		.map((u) => u.href)
+		.concat(SHELL);
 
 	sw.addEventListener('install', (event: ExtendableEventLike) => {
 		event.waitUntil(
 			(async () => {
 				const cache = await caches.open(CACHE);
-				await cache.addAll(PRECACHE);
+				// One by one: addAll is all-or-nothing, so one missing file would leave no offline copy at all.
+				const results = await Promise.allSettled(PRECACHE.map((url) => cache.add(url)));
+				const failed = PRECACHE.filter((_, i) => results[i].status === 'rejected');
+				if (failed.includes(SHELL)) throw new Error(`Couldn't cache the app shell (${SHELL}).`);
+				if (failed.length) {
+					console.warn(`Couldn't precache ${failed.length} file(s); they'll be cached when used.`, failed);
+					onprecacheerror?.(failed);
+				}
 				await sw.skipWaiting();
 			})()
 		);

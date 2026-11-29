@@ -7,9 +7,11 @@ name: Site CI
 #      from local tarballs (the tarballs only exist on the machine that packed them), they're
 #      swapped for the latest published versions (a lock-only leftover for package.json's range), on
 #      the branch itself (the pull request's branch, or main).
-#   2. Type-check, lint, formatting, the design check (`check:design`, e.g. wn-check-design), unit
-#      tests, a production build and, when the site has a `test:e2e` script, its end-to-end tests
-#      (Playwright, Chromium).
+#   2. Pre-release dependencies pinned exactly (a `^1.0.0-rc.1` range can install a newer, untested
+#      release candidate), type-check, lint, formatting, the design check (`check:design`, e.g.
+#      wn-check-design), unit tests, a production build, its size (with `max-chunk-kb`: the largest
+#      JavaScript file in the build must stay under it) and, when the site has a `test:e2e` script,
+#      its end-to-end tests (Playwright, Chromium).
 #   3. After a swap that passed, package.json and package-lock.json are committed to that branch
 #      with a `Published-packages: …` trailer and pushed with the `token` secret (the site's PAT
 #      repository secret), so GitHub runs the checks again on the new commit. The `committed`
@@ -54,6 +56,14 @@ on:
         description: npm dist-tag to take the published version from
         type: string
         default: latest
+      max-chunk-kb:
+        description: Fail when the build's largest JavaScript file is bigger than this many KB (0 for no limit)
+        type: number
+        default: 0
+      build-dir:
+        description: Where the build writes its files (the static adapter's default is build)
+        type: string
+        default: build
     secrets:
       token:
         description: Token to push the swap with (a fine-grained PAT with Contents write), so the new commit gets checked
@@ -122,12 +132,36 @@ jobs:
             exit 1
           fi
 
+      - name: Pre-release dependencies are pinned exactly
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            const bad = [];
+            for (const field of ["dependencies", "devDependencies", "optionalDependencies"])
+              for (const [name, range] of Object.entries(pkg[field] ?? {}))
+                if (/-(rc|alpha|beta|next|canary|pre)/i.test(range) && /^[\^~>]/.test(range)) bad.push(`${name}@${range}`);
+            for (const b of bad) console.log(`::error file=package.json::${b} is a range over a pre-release: pin it exactly (no ^ or ~), as the library tests it.`);
+            process.exit(bad.length ? 1 : 0);
+          '
       - run: npm run check --if-present
       - run: npm run lint --if-present
       - run: npm run format:check --if-present
       - run: npm run check:design --if-present
       - run: npm test --if-present
       - run: npm run build
+      - name: Bundle size
+        env:
+          MAX_KB: ${{ inputs.max-chunk-kb }}
+          BUILD_DIR: ${{ inputs.build-dir }}
+        run: |
+          largest=$(find "$BUILD_DIR" -name '*.js' -type f -printf '%s %p\n' 2>/dev/null | sort -n | tail -1)
+          if [ -z "$largest" ]; then echo "No JavaScript in $BUILD_DIR."; exit 0; fi
+          bytes=${largest%% *}; file=${largest#* }; kb=$(( (bytes + 1023) / 1024 ))
+          echo "Largest JavaScript file: $file, $kb KB." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MAX_KB" -gt 0 ] && [ "$kb" -gt "$MAX_KB" ]; then
+            echo "::error::$file is $kb KB, over the site's budget of $MAX_KB KB (max-chunk-kb). Load the new code lazily, or raise the budget on purpose."
+            exit 1
+          fi
       - name: End-to-end tests
         run: |
           if [ "$(npm pkg get scripts.test:e2e)" = "{}" ]; then
