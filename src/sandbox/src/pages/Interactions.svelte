@@ -4,6 +4,7 @@
 		ActiveList,
 		AppVersion,
 		Checkbox,
+		ChoiceCards,
 		CollapsibleSection,
 		Combobox,
 		DevWipeButton,
@@ -38,6 +39,9 @@
 
 	// ------------------------------------------------ inputs
 	let name = $state('');
+	let template = $state<'blank' | 'weekly' | 'trip' | null>('blank');
+	const LABELS = ['Home', 'Work', 'Errands'];
+	let labelsPicked = $state<string[]>(['Home']);
 	let checked = $state(true);
 	let toggled = $state(false);
 	let tagChoice = $state<ComboChoice>(null);
@@ -165,6 +169,32 @@
 		]}
 	/>
 	<Checkbox label="Write the summary" description="Due Friday · Ann" block />
+	<ChoiceCards
+		label="Template"
+		bind:value={template}
+		options={[
+			{ value: 'blank', title: 'Blank', description: 'Start with nothing and add your own sections.' },
+			{ value: 'weekly', title: 'Weekly plan', description: 'A section for each day, Monday first.' },
+			{ value: 'trip', title: 'Trip', description: 'Packing, bookings and things to do, ready to fill in.' }
+		]}
+	/>
+	<Field label="Labels" group hint={`${labelsPicked.length} of ${LABELS.length} picked`}>
+		{#snippet children()}
+			<Checkbox
+				label="All labels"
+				checked={labelsPicked.length === LABELS.length}
+				indeterminate={labelsPicked.length > 0 && labelsPicked.length < LABELS.length}
+				onchange={(on) => (labelsPicked = on ? [...LABELS] : [])}
+			/>
+			{#each LABELS as l (l)}
+				<Checkbox
+					label={l}
+					checked={labelsPicked.includes(l)}
+					onchange={(on) => (labelsPicked = on ? [...labelsPicked, l] : labelsPicked.filter((x) => x !== l))}
+				/>
+			{/each}
+		{/snippet}
+	</Field>
 	<p class="muted">Checked: {checked} · toggled: {toggled} · priority: {priority} · sort: {sortBy} · size: {size}</p>
 </Panel>
 

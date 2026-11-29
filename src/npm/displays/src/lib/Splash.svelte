@@ -13,7 +13,7 @@
 		display: grid;
 		place-items: center;
 		min-height: 100dvh;
-		font-size: 2.5rem;
+		font-size: 2.5rem; /* design-allow: the splash mark, bigger than any text */
 		font-weight: var(--weight-heavy);
 		color: var(--accent-text);
 	}

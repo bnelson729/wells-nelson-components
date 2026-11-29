@@ -99,6 +99,18 @@ describe('fields', () => {
 		flushSync();
 		expect(onchange).toHaveBeenCalledWith(true);
 	});
+
+	it('Checkbox shows partly picked as a dash, and a tick clears it', () => {
+		const onchange = vi.fn();
+		const el = render(Checkbox, { label: 'Animals', indeterminate: true, onchange });
+		const box = el.querySelector('input')!;
+		expect(box.indeterminate).toBe(true);
+		expect(el.querySelector('.dash')).not.toBeNull();
+		box.click();
+		flushSync();
+		expect(box.indeterminate).toBe(false);
+		expect(onchange).toHaveBeenCalledWith(true);
+	});
 });
 
 describe('NameModal', () => {
@@ -479,5 +491,40 @@ describe('Combobox choice set from outside', () => {
 		type(input, 'produce');
 		flushSync();
 		expect(input.value).toBe('produce');
+	});
+});
+
+describe('ChoiceCards and Field group', () => {
+	it('ChoiceCards is a radio group of cards: picks one, describes each', async () => {
+		const { default: ChoiceCards } = await import('../lib/ChoiceCards.svelte');
+		const onchange = vi.fn();
+		const el = render(ChoiceCards, {
+			label: 'Plan',
+			value: 'a',
+			onchange,
+			options: [
+				{ value: 'a', title: 'Small', description: 'For one person.' },
+				{ value: 'b', title: 'Large', description: 'For a team.' }
+			]
+		});
+		const group = el.querySelector('[role="radiogroup"]')!;
+		expect(document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent).toBe('Plan');
+		const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+		expect(radios.map((r) => r.checked)).toEqual([true, false]);
+		expect(document.getElementById(radios[1].getAttribute('aria-describedby')!)!.textContent).toBe('For a team.');
+		radios[1].checked = true;
+		radios[1].dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+		expect(onchange).toHaveBeenCalledWith('b');
+		expect(el.querySelectorAll('.card.selected')).toHaveLength(1);
+	});
+
+	it('Field group is a fieldset with a legend and the hint tied to it', async () => {
+		const { default: GroupFixture } = await import('./GroupFixture.svelte');
+		const el = render(GroupFixture, {});
+		const fieldset = el.querySelector('fieldset')!;
+		expect(fieldset.querySelector('legend')!.textContent).toBe('Labels');
+		expect(document.getElementById(fieldset.getAttribute('aria-describedby')!)!.textContent).toBe('1 of 2 picked');
+		expect(fieldset.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
 	});
 });

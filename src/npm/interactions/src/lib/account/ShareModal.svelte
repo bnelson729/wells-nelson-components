@@ -289,7 +289,7 @@
 	}
 	.invite.with-role {
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: var(--space-3);
 	}
 	.invite :global(legend) {
 		position: absolute;

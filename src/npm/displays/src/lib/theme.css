@@ -361,7 +361,7 @@ button {
 .stack {
 	display: flex;
 	flex-direction: column;
-	gap: 0.6rem;
+	gap: var(--space-3);
 }
 
 .card {
@@ -479,7 +479,7 @@ button {
 	align-items: center;
 	gap: var(--space-1);
 	min-height: 3rem;
-	padding: 0.15rem var(--space-1);
+	padding: var(--space-1) var(--space-1);
 	border-top: 1px solid var(--border);
 	background: var(--surface);
 	list-style: none;
@@ -490,7 +490,7 @@ button {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	padding: 0.4rem var(--space-1);
+	padding: var(--space-2) var(--space-1);
 }
 .line-name {
 	font-weight: var(--weight-medium);
@@ -503,7 +503,7 @@ button {
 }
 .line-heading {
 	list-style: none;
-	padding: var(--space-2) var(--space-4) 0.3rem;
+	padding: var(--space-2) var(--space-4) var(--space-1);
 	border-top: 1px solid var(--border);
 	background: var(--surface-2);
 }
@@ -517,8 +517,10 @@ button {
 	letter-spacing: 0.04em;
 	color: var(--muted);
 }
+/* In em, so an overline inside bigger text (a TV board, a hero) grows with it: 0.75rem in body text. */
 .overline {
 	margin: 0;
+	font-size: 0.75em;
 }
 
 /*

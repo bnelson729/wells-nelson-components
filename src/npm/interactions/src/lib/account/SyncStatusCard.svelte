@@ -101,7 +101,7 @@
 	.status {
 		display: grid;
 		grid-template-columns: max-content 1fr;
-		gap: 0.3rem var(--space-4);
+		gap: var(--space-1) var(--space-4);
 		margin: 0;
 	}
 	dt {
@@ -112,7 +112,7 @@
 	}
 	.pending {
 		list-style: none;
-		margin: 0.4rem 0 0;
+		margin: var(--space-2) 0 0;
 		padding: 0;
 		display: flex;
 		flex-direction: column;
@@ -121,6 +121,6 @@
 	.pending li {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 	}
 </style>

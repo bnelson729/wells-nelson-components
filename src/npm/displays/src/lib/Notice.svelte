@@ -61,7 +61,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1) 0.6rem;
+		gap: var(--space-1) var(--space-3);
 		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
 		min-height: 3rem;
 		border-radius: var(--radius);
@@ -87,7 +87,7 @@
 	}
 	.mark {
 		align-self: flex-start;
-		margin-top: 0.3rem;
+		margin-top: var(--space-1);
 		color: var(--mark);
 	}
 	.text {

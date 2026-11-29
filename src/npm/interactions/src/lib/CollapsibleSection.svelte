@@ -160,9 +160,9 @@
 		z-index: var(--z-sticky);
 		display: flex;
 		align-items: center;
-		gap: 0.15rem;
+		gap: var(--space-1);
 		min-height: 3rem;
-		padding: 0.15rem var(--space-1);
+		padding: var(--space-1) var(--space-1);
 		background: var(--surface);
 		transition: top var(--duration-normal) ease;
 		-webkit-touch-callout: none;

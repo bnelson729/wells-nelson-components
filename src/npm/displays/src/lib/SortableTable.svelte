@@ -123,7 +123,7 @@
 	}
 	th,
 	td {
-		padding: 0.45rem 0.6rem;
+		padding: var(--space-2) 0.6rem;
 		border-top: 1px solid var(--border);
 		text-align: right;
 		white-space: nowrap;
@@ -134,7 +134,7 @@
 		padding: 0;
 	}
 	thead th.name {
-		padding: 0.45rem var(--space-3);
+		padding: var(--space-2) var(--space-3);
 	}
 	thead button {
 		width: 100%;

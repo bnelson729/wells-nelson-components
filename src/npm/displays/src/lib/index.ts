@@ -25,6 +25,7 @@ export {
 	type IconButtonTone
 } from './context.js';
 export { deprecated, devWarn } from './deprecate.js';
+export { DURATIONS, duration, reducedMotion, type DurationName } from './motion.js';
 export { PHONE_LAYOUT_QUERY, PHONE_MAX_WIDTH, phoneLayout } from './layout.js';
 export {
 	baseIcons,
@@ -48,6 +49,7 @@ export {
 	formatTime,
 	isUserFacing,
 	knownErrorText,
+	listText,
 	plural,
 	rawErrorText,
 	userError,

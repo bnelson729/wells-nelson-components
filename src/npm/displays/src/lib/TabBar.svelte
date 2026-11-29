@@ -74,7 +74,7 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.15rem;
+		gap: var(--space-1);
 		height: var(--tabbar-h);
 		color: var(--muted);
 		font-size: var(--text-xs);
