@@ -21,6 +21,11 @@
 			"svelte": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./core": {
+			"types": "./dist/core.d.ts",
+			"svelte": "./dist/core.js",
+			"default": "./dist/core.js"
+		},
 		"./sql": {
 			"types": "./dist/sql.d.ts",
 			"default": "./dist/sql.js"
@@ -43,6 +48,20 @@
 		"rxdb": "^17.6.0",
 		"rxjs": "^7.8.2",
 		"svelte": "^5.40.0"
+	},
+	"peerDependenciesMeta": {
+		"@tanstack/db": {
+			"optional": true
+		},
+		"@tanstack/rxdb-db-collection": {
+			"optional": true
+		},
+		"rxdb": {
+			"optional": true
+		},
+		"rxjs": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
 		"@electric-sql/pglite": "^0.5.16",

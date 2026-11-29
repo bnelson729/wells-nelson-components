@@ -53,8 +53,13 @@ function signedInCloud(appKey = `c${Math.random().toString(36).slice(2, 8)}`, ap
 }
 
 const push = (name: string, doc: object) => replications.get(name)!.options.push.modifier(doc);
+/**
+ * 'done' once `p` settles, else 'waiting' after 200 ms. The window is wide so a slow runner can't
+ * turn a push that should finish into 'waiting', nor make a push that should be held look held
+ * only because it was slow.
+ */
 const settled = async <T>(p: Promise<T>) =>
-	Promise.race([p.then(() => 'done'), new Promise((r) => setTimeout(() => r('waiting'), 20))]);
+	Promise.race([p.then(() => 'done'), new Promise((r) => setTimeout(() => r('waiting'), 200))]);
 
 describe('pushing a new cloud container', () => {
 	afterEach(() => {
@@ -155,7 +160,8 @@ describe('starting with a stored session', () => {
 		const opened = app.cloud;
 		// Confirmed later for the same user: the same data set carries on.
 		answer({ user: { id: 'u1', email: 'me@example.com' } });
-		await new Promise((r) => setTimeout(r, 10));
+		await vi.waitFor(() => expect(cloud.user?.email).toBe('me@example.com'));
+		await new Promise((r) => setTimeout(r, 50));
 		expect(app.cloud).toBe(opened);
 		await app.cloud?.db.remove();
 	});
@@ -165,9 +171,8 @@ describe('starting with a stored session', () => {
 		const { cloud, app, answer } = cloudWithSlowSession({ id: 'u1', email: 'me@example.com' });
 		await cloud.init();
 		answer(null);
-		await new Promise((r) => setTimeout(r, 10));
 		try {
-			expect(cloud.sessionExpired).toBe(true);
+			await vi.waitFor(() => expect(cloud.sessionExpired).toBe(true));
 		} finally {
 			await app.cloud?.db.remove();
 		}

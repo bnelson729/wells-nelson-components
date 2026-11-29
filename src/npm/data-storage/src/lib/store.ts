@@ -64,7 +64,7 @@ export interface SyncedStoreConfig<
 	 * browsers ask the user. `requestPersistence()` still works on demand.
 	 */
 	persistStorage?: boolean;
-	/** Longest start-up waits for the session before `app.restored` turns true anyway (default 5000 ms). */
+	/** Longest start-up waits for the session before `app.restored` turns true anyway (default 3000 ms: long enough for a normal restore, short enough that a cold start never looks stuck). */
 	restoreTimeoutMs?: number;
 	/**
 	 * Longest start-up waits for Supabase to confirm a stored session (default 300 ms) before it
@@ -192,7 +192,7 @@ export function createSyncedStore<D extends DocMap<D>, C extends CollectionName<
 			reportError('fatal', err);
 			app.fatal = err instanceof Error ? err.message : String(err);
 		});
-		const timeout = new Promise((r) => setTimeout(r, config.restoreTimeoutMs ?? 5000));
+		const timeout = new Promise((r) => setTimeout(r, config.restoreTimeoutMs ?? 3000));
 		void Promise.race([started, timeout]).then(() => (app.restored = true));
 		return started;
 	}

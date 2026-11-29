@@ -3,7 +3,8 @@ description: >-
   The nightly checks of one schema: the security lint (a table without row level security,
   anything signed-out callers can reach, a security-definer function without a fixed search_path)
   and the errors the site reported in the last 24 hours. Either one fails the step and lists what
-  it found on the run's summary. Uses the repository's ops/sql (GitHub downloads the whole
+  it found on the run's summary. `part` runs one of the two, so a workflow can give each its own job
+  (a red "client errors" job then means the site reported errors, not that the checks broke). Uses the repository's ops/sql (GitHub downloads the whole
   repository for an action, at the same version). Needs the Postgres client (postgres-client).
 
 inputs:
@@ -16,6 +17,14 @@ inputs:
   password:
     description: The database password
     required: true
+  allow-anonymous:
+    description: "'true' for a schema built for anonymous sign-in: skips the lint's anonymous-users rule"
+    required: false
+    default: 'false'
+  part:
+    description: "Which checks to run: all, lint (security lint only) or errors (reported errors only)"
+    required: false
+    default: all
 
 runs:
   using: composite
@@ -31,14 +40,16 @@ runs:
         fi
 
     - name: Security lint (row level security, signed-out access)
+      if: inputs.part != 'errors'
       shell: bash
       env:
+        ALLOW_ANONYMOUS: ${{ inputs.allow-anonymous }}
         SCHEMA: ${{ inputs.schema }}
         DB_URL: ${{ inputs.db-url }}
         PGPASSWORD: ${{ inputs.password }}
         SQL: ${{ github.action_path }}/../../../ops/sql
       run: |
-        problems=$(psql "$DB_URL" -v ON_ERROR_STOP=1 -At -v schema="$SCHEMA" -f "$SQL/security-lint.sql")
+        problems=$(psql "$DB_URL" -v ON_ERROR_STOP=1 -At -v schema="$SCHEMA" -v allow_anonymous="$ALLOW_ANONYMOUS" -f "$SQL/security-lint.sql")
         if [ -n "$problems" ]; then
           echo "### Security lint failed" >> "$GITHUB_STEP_SUMMARY"
           echo "$problems" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
@@ -48,6 +59,7 @@ runs:
         echo "Security lint passed." >> "$GITHUB_STEP_SUMMARY"
 
     - name: Errors the site reported in the last day
+      if: inputs.part != 'lint'
       shell: bash
       env:
         SCHEMA: ${{ inputs.schema }}
@@ -56,6 +68,17 @@ runs:
         SQL: ${{ github.action_path }}/../../../ops/sql
       run: |
         errors=$(psql "$DB_URL" -v ON_ERROR_STOP=1 -At -F ' | ' -v schema="$SCHEMA" -f "$SQL/client-errors.sql")
+        capped=$(psql "$DB_URL" -v ON_ERROR_STOP=1 -At -v schema="$SCHEMA" -f "$SQL/client-errors-cap.sql")
+        if [ -n "$capped" ]; then
+          {
+            echo "### Reports were dropped"
+            echo
+            echo "The cap of 300 reports an hour was reached in these hours, so the counts below are low:"
+            echo "$capped" | sed 's/^/- /'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::The error-report cap was reached; some reports were dropped (see the summary)."
+        fi
         if [ -n "$errors" ]; then
           {
             echo "### Client errors in the last 24 hours"

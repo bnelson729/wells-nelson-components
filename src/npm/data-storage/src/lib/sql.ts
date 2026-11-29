@@ -130,6 +130,7 @@ create table public.client_errors (
   user_id uuid
 );
 create index client_errors_created_idx on public.client_errors (created_at);
+create index client_errors_user_idx on public.client_errors (user_id, created_at);
 alter table public.client_errors enable row level security;
 revoke all on public.client_errors from anon, authenticated;
 
@@ -141,10 +142,20 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  per_caller int := case when auth.uid() is null then 100 else 30 end;
 begin
   -- At most 300 reports an hour from everyone together, so a loop or abuse can't fill the
-  -- database; reports are kept for 30 days.
+  -- database; reports are kept for 30 days. Within that, one signed-in user sends at most 30 an
+  -- hour and signed-out callers together at most 100, so one noisy or hostile client can't use up
+  -- everyone's share and silence the reports that matter.
   if (select count(*) from public.client_errors where created_at > now() - interval '1 hour') >= 300 then
+    return;
+  end if;
+  if (
+    select count(*) from public.client_errors
+    where created_at > now() - interval '1 hour' and user_id is not distinct from auth.uid()
+  ) >= per_caller then
     return;
   end if;
   delete from public.client_errors where created_at < now() - interval '30 days';
@@ -517,6 +528,11 @@ begin
       'create trigger %1$s_set_modified before insert or update on public.%1$s
          for each row execute function public.set_modified()', t);
     execute format('alter table public.%1$s enable row level security', t);
+    -- Anonymous sign-in (another site may turn it on: it's project-wide) gives a visitor a user id
+    -- with no email. Nothing here is for them.
+    execute format(
+      'create policy "no anonymous users" on public.%1$s as restrictive for all to authenticated
+         using (coalesce((auth.jwt() ->> ''is_anonymous'')::boolean, false) = false)', t);
   end loop;
 ${
 	children.length === 0
