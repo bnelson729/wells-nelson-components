@@ -1,9 +1,20 @@
 # Changelog: @wells-nelson/displays
 
-The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the release
-turns it into `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
+The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
+next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (major)
+## Unreleased (patch)
+
+## 3.0.0 (2026-11-28)
+
+No breaking changes: released as a major by mistake, because the 2.0.0 changelog was never cut. Apps on
+2.x move to `^3.0.0` with nothing to change.
+
+- `formatAgo`: "2 hours and 5 minutes ago" (rounded down) within the last 10 hours, else as `formatRecent`.
+- `Modal`: sticky content in its body (a `CollapsibleSection`'s header) pins flush to the top of the body,
+  instead of below the app header or with a gap the content showed through.
+
+## 2.0.0 (2026-11-25)
 
 2.0: one vocabulary for component props, token scales, and fixes for states that disappeared. **Apps:** run
 `node scripts/codemods/v2.mjs <app folder>` from this repository, finish what it lists, and declare
@@ -43,9 +54,6 @@ registered icons in `AppIcons`.
   so focus no longer drops to the page; a disabled or busy link has no `href`. Long labels wrap.
 - `Modal` `onclosed`: called once the dialog has closed, by any route. Use it with `Overlay` (interactions)
   to keep modals mounted. Its backdrop is `--scrim`.
-- `formatAgo`: "2 hours and 5 minutes ago" (rounded down) within the last 10 hours, else as `formatRecent`.
-- `Modal`: sticky content in its body (a `CollapsibleSection`'s header) pins flush to the top of the body,
-  instead of below the app header or with a gap the content showed through.
 - `Icon` `inline` (sits on a line of text), and a development warning for a name nobody registered. Base
   icons `chevron-up`, `chevron-left` and `chevron-right`.
 - Forced colors: a pressed `IconButton` is filled with the highlight color, the current page's is ringed

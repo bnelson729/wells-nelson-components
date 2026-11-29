@@ -1,9 +1,11 @@
 # Changelog: @wells-nelson/build-tools
 
-The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the release
-turns it into `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
+The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
+next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (patch)
+
+## 1.3.0 (2026-11-25)
 
 - New `wn-check-design` (and `checkDesign`): the design check. Raw colors in components and styles reaching into
   library internals are errors; literal font sizes and z-indexes are warnings (`--strict` makes them errors,

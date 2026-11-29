@@ -148,3 +148,119 @@ export function changedSince(pkg, tag) {
 		throw err;
 	}
 }
+
+const VERSION_HEADING = /^## (\d+\.\d+\.\d+)\b/gm;
+
+/** The highest version that has its own `## <version>` heading in a changelog, or null. */
+export function newestHeadingVersion(text) {
+	const versions = [...text.matchAll(VERSION_HEADING)].map((m) => m[1]);
+	return versions.sort(compareVersions).at(-1) ?? null;
+}
+
+/**
+ * The Unreleased section split into blocks: an entry (a `- ` line and the indented lines under it)
+ * or a paragraph. `start` and `end` are the section's offsets (heading included); null when the
+ * changelog has no Unreleased heading.
+ */
+export function unreleasedSection(text) {
+	const m = UNRELEASED.exec(text);
+	if (!m) return null;
+	const bodyStart = m.index + m[0].length;
+	const rest = text.slice(bodyStart);
+	const next = rest.search(/^## /m);
+	const end = next === -1 ? text.length : bodyStart + next;
+	const blocks = [];
+	let current = null;
+	for (const line of text.slice(bodyStart, end).split(/\r?\n/)) {
+		if (line.trim() === '') {
+			if (current?.kind === 'paragraph') current = null;
+			continue;
+		}
+		if (line.startsWith('- ')) {
+			current = { kind: 'entry', lines: [line] };
+			blocks.push(current);
+		} else if (current && (/^\s/.test(line) || current.kind === 'paragraph')) {
+			current.lines.push(line);
+		} else {
+			current = { kind: 'paragraph', lines: [line] };
+			blocks.push(current);
+		}
+	}
+	return {
+		start: m.index,
+		end,
+		heading: m[0],
+		blocks: blocks.map((b) => ({ kind: b.kind, text: b.lines.join('\n') }))
+	};
+}
+
+/** Blocks as Markdown: entries one per line, paragraphs separated by a blank line. */
+function renderBlocks(blocks) {
+	let out = '';
+	blocks.forEach((b, i) => {
+		if (i > 0) out += b.kind === 'entry' && blocks[i - 1].kind === 'entry' ? '\n' : '\n\n';
+		out += b.text;
+	});
+	return out;
+}
+
+/**
+ * Entries (and paragraphs) under Unreleased that were already under Unreleased when `released` (the
+ * changelog at the package's latest release tag) was published: a release whose changelog was never
+ * cut. Empty when the changelog is up to date.
+ */
+export function alreadyReleased(text, released) {
+	const now = unreleasedSection(text);
+	const then = released === null ? null : unreleasedSection(released);
+	if (!now || !then) return [];
+	const before = new Set(then.blocks.map((b) => b.text));
+	return now.blocks.filter((b) => before.has(b.text)).map((b) => b.text);
+}
+
+/**
+ * Moves what each release published out of Unreleased, into `## <version> (<date>)` sections.
+ * `releases` are the releases since the changelog's newest version heading, oldest first, each with
+ * the changelog as it was at its tag (`text`). A block goes under the oldest release whose
+ * Unreleased section had it. When nothing is left under Unreleased, its heading starts again at
+ * `(patch)`. Returns the new text, or null when nothing moved.
+ */
+export function moveReleasedEntries(text, releases) {
+	const now = unreleasedSection(text);
+	if (!now) return null;
+	const sections = releases.map((r) => {
+		const at = unreleasedSection(r.text);
+		return { ...r, texts: new Set(at ? at.blocks.map((b) => b.text) : []), blocks: [] };
+	});
+	const remaining = [];
+	for (const block of now.blocks) {
+		const home = sections.find((s) => s.texts.has(block.text));
+		(home ? home.blocks : remaining).push(block);
+	}
+	if (remaining.length === now.blocks.length) return null;
+	const heading = remaining.length ? now.heading : '## Unreleased (patch)';
+	let out = `${heading}\n\n`;
+	if (remaining.length) out += `${renderBlocks(remaining)}\n\n`;
+	for (const s of [...sections].reverse()) {
+		if (!s.blocks.length) continue;
+		out += `## ${s.version} (${s.date})\n\n${renderBlocks(s.blocks)}\n\n`;
+	}
+	const tail = text.slice(now.end);
+	return `${text.slice(0, now.start)}${tail ? out : out.replace(/\n+$/, '\n')}${tail}`;
+}
+
+/** The file at `ref`, or null when it didn't exist there. */
+export function gitShow(ref, path) {
+	try {
+		return execFileSync('git', ['show', `${ref}:${path.replaceAll('\\', '/')}`], {
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'ignore']
+		});
+	} catch {
+		return null;
+	}
+}
+
+/** The date (yyyy-mm-dd) of the commit a tag points at. */
+export function tagDate(tag) {
+	return execFileSync('git', ['log', '-1', '--format=%cs', tag], { encoding: 'utf8' }).trim();
+}

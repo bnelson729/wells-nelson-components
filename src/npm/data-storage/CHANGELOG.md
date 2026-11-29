@@ -1,7 +1,7 @@
 # Changelog: @wells-nelson/data-storage
 
-The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the release
-turns it into `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
+The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
+next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
 ## 1.2.6 (2026-11-24)
 

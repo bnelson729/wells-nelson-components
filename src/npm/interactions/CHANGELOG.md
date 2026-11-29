@@ -1,9 +1,21 @@
 # Changelog: @wells-nelson/interactions
 
-The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the release
-turns it into `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
+The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
+next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (major)
+## Unreleased (patch)
+
+## 3.0.0 (2026-11-28)
+
+No breaking changes: released as a major by mistake, because the 2.0.0 changelog was never cut. Apps on
+2.x move to `^3.0.0` with nothing to change.
+
+- The account page's Last synced says how long ago within the last 10 hours ("2 hours and 5 minutes ago"),
+  and keeps counting while it's shown.
+- `CollapsibleSection`: collapsing from the pinned header inside a modal scrolls the modal's body back to the
+  section, not the page.
+
+## 2.0.0 (2026-11-25)
 
 2.0: fields share one set of props, modals can stay mounted, and props follow the displays vocabulary.
 Needs `@wells-nelson/displays` 2.0. **Apps:** run `node scripts/codemods/v2.mjs <app folder>` from this
@@ -33,10 +45,6 @@ repository and finish what it lists.
 - `TextField`: other attributes go to the input as before; `readonly` reads as plain text.
 - `CollapsibleSection` and `ActiveList` take an `empty` snippet; icon buttons in a section's rows are small and
   muted.
-- The account page's Last synced says how long ago within the last 10 hours ("2 hours and 5 minutes ago"),
-  and keeps counting while it's shown.
-- `CollapsibleSection`: collapsing from the pinned header inside a modal scrolls the modal's body back to the
-  section, not the page.
 - Every component uses the theme's scales (space, type, layers, motion) and takes `class`.
 
 ## 1.2.5 (2026-11-24)

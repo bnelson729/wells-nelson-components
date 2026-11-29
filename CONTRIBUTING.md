@@ -10,9 +10,7 @@ Every push to `main` runs the [Packages](.github/workflows/packages.yml) workflo
 shipped files changed is **published to npm**, with the bump its changelog names (below). So `main`
 should only ever get commits that pass the checks below.
 
-- **Maintainers** may commit directly to `main`. Run `npm run check && npm run lint && npm test` first (and try
-  the change in the sandbox); a red `main` blocks the next release.
-- **Larger or riskier changes**, and **everyone else**, use a branch and a pull request:
+- **Every change** goes through a branch and a pull request (`main` only takes pull requests):
   `git switch -c <type>/<short-topic>` (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`), push, and open a
   pull request to `main`. The Packages workflow builds, type-checks, tests and packs every package on the
   pull request, without publishing. Merge once it's green.
@@ -32,7 +30,8 @@ Whatever the route, each change comes with:
 - an example in the sandbox when it's visible or interactive;
 - the package README updated (props, options, defaults);
 - a line under **Unreleased** in the package's `CHANGELOG.md` (what changed, in a sentence, and what a site
-  has to do, if anything); the release turns the heading into its version's;
+  has to do, if anything); after a release, the next pull request moves its entries under the version's heading
+  (`node scripts/release/sync-changelogs.mjs`, which the changelog check asks for);
 - defaults that keep existing apps working unless they opt in.
 
 **Four packages are enough.** Their split follows their dependencies (UI, interactive UI, storage, build), and
