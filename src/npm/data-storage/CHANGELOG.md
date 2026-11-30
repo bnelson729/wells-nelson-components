@@ -18,6 +18,9 @@ next pull request after a release moves its entries under `## <version> (<date>)
 - The generated SQL's header comment and `schemaMismatches`' messages say "the store" instead of RxDB (nothing
   else in the SQL changes).
 - A row the server refuses no longer holds back the other rows of its collection; it's retried with the next sync.
+
+## 1.3.0 (2026-11-29)
+
 - New `@wells-nelson/data-storage/core`: error reporting, `envConfig` and `Persisted` without the sync stack.
   `rxdb`, `rxjs`, `@tanstack/db` and `@tanstack/rxdb-db-collection` are optional peers: a site that only imports
   `/core` can uninstall them. **Sites:** a site without synced storage switches its imports to `/core`.

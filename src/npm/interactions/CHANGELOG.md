@@ -3,7 +3,9 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (patch)
+
+## 3.1.0 (2026-11-29)
 
 - `Checkbox` `indeterminate` (bindable): a dash for "partly picked", "mixed" to screen readers, kept in forced
   colors. Ticking it clears it.
