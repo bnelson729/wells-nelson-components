@@ -189,6 +189,77 @@ describe('LocalDatabase', () => {
 	});
 });
 
+describe('two tabs on one database', () => {
+	const backends: [string, () => StorageBackend][] = [
+		['memory', () => memoryBackend()],
+		['IndexedDB', () => indexedDbBackend({ indexedDB: new IDBFactory() })]
+	];
+
+	for (const [kind, makeStorage] of backends) {
+		describe(kind, () => {
+			async function twoTabs(replicated = false) {
+				const storage = makeStorage();
+				const name = `tabs${++n}`;
+				const a = await open({ storage, name, replicated, multiTab: true });
+				const b = await open({ storage, name, replicated, multiTab: true });
+				return { a: a.collections.items, b: b.collections.items };
+			}
+
+			it("keeps both tabs' changes when they change different fields of a row at once", async () => {
+				const { a, b } = await twoTabs();
+				await a.upsert(item('x', { name: 'Milk' }));
+				await eventually(() => b.get('x'));
+				// Neither tab has heard about the other's change when it makes its own.
+				await Promise.all([a.patch('x', { name: 'Oat milk' }), b.patch('x', { done: true, qty: 2 })]);
+				const want = { name: 'Oat milk', done: true, qty: 2 };
+				await eventually(() => a.get('x')?.done && b.get('x')?.name === 'Oat milk');
+				expect(a.get('x')).toMatchObject(want);
+				expect(b.get('x')).toMatchObject(want);
+			});
+
+			it("doesn't remove a row again that another tab removed, or patch it back", async () => {
+				const { a, b } = await twoTabs();
+				await a.upsert(item('x'));
+				await eventually(() => b.get('x'));
+				const [removed, patched] = await Promise.all([a.remove('x'), b.patch('x', { done: true })]);
+				expect(removed).toBe(true);
+				expect(patched).toBe(false);
+				await eventually(() => !b.get('x'));
+				expect(a.get('x')).toBeUndefined();
+			});
+
+			it('never gives two versions of a row the same rev, even from different tabs', async () => {
+				const { a, b } = await twoTabs(true);
+				await a.upsert(item('x'));
+				await eventually(() => b.get('x'));
+				const revs = [a.record('x')!.rev];
+				await b.patch('x', { name: 'two' });
+				revs.push(b.record('x')!.rev);
+				await a.patch('x', { name: 'three' });
+				revs.push(a.record('x')!.rev);
+				expect(new Set(revs).size).toBe(3);
+				expect(revs).toEqual([...revs].sort((p, q) => p - q));
+			});
+
+			it("doesn't mark another tab's newer change as pushed", async () => {
+				const { a, b } = await twoTabs(true);
+				await a.upsert(item('x', { name: 'one' }));
+				await eventually(() => b.get('x'));
+				// Tab A starts pushing its version; meanwhile tab B changes the row.
+				const pushed = a.record('x')!;
+				await b.patch('x', { name: 'two', updated_at: 2 });
+				// The server accepts A's version (A may or may not have heard about B's change yet).
+				await a.markPushed('x', pushed.rev, 'm1');
+				for (const tab of [a, b]) {
+					await eventually(() => tab.record('x')?.master === 'm1');
+					expect(tab.record('x')).toMatchObject({ dirty: true, doc: { name: 'two' } });
+					expect(tab.pending().map((r) => r.id)).toEqual(['x']);
+				}
+			});
+		});
+	}
+});
+
 describe('indexedDbBackend', () => {
 	it('stores rows in IndexedDB, adds stores for new collections and removes the database', async () => {
 		const idb = new IDBFactory();
@@ -264,6 +335,26 @@ describe('localDbCollectionOptions', () => {
 		await eventually(() => coll.get('c'));
 		await local.remove('b');
 		await eventually(() => !coll.has('b'));
+		await coll.cleanup();
+	});
+
+	it("stores only an update's changed fields, keeping a field another tab changed meanwhile", async () => {
+		const storage = memoryBackend();
+		const a = await open({ storage, name: 'ts-tabs', multiTab: true });
+		const b = await open({ storage, name: 'ts-tabs', multiTab: true });
+		await a.collections.items.upsert(item('x', { name: 'Milk' }));
+		await eventually(() => b.collections.items.get('x'));
+		const coll = createCollection(
+			localDbCollectionOptions<Item>({ id: `ts${++n}`, collection: a.collections.items, startSync: true, gcTime: 0 })
+		);
+		await coll.preload();
+		// Tab B ticks the row; tab A's TanStack collection renames it before hearing about that.
+		const ticked = b.collections.items.patch('x', { done: true });
+		await coll.update('x', (d) => void (d.name = 'Oat milk')).when('settled');
+		await ticked;
+		await eventually(() => coll.get('x')?.done && b.collections.items.get('x')?.name === 'Oat milk');
+		expect(a.collections.items.get('x')).toMatchObject({ name: 'Oat milk', done: true });
+		expect(b.collections.items.get('x')).toMatchObject({ name: 'Oat milk', done: true });
 		await coll.cleanup();
 	});
 });

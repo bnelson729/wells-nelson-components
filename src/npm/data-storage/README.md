@@ -117,12 +117,14 @@ and rejections. `setErrorReporter` swaps in another destination (e.g. Sentry). T
 - **Storage.** `indexedDbBackend()` (one IndexedDB database per data set, named `wn-db:<name>`, one object store
   per collection) in the browser, `memoryBackend()` anywhere else. Every row is also held in memory, so reads
   (`get`, `getMany`, `find` with equality or `{ $in: [...] }`, `count`) never wait; writes (`bulkUpsert`, `patch`,
-  `bulkRemove`) are stored first, in one transaction each and in order, then visible.
+  `bulkPatch`, `bulkRemove`) are stored first, in one transaction each and in order, then visible.
 - **Schemas.** Rows keep only their schema's fields, each of its type (a wrong or missing value throws
   `InvalidDocError` and writes nothing of the batch). A schema whose version went up migrates saved rows on open;
   rows saved by a newer version refuse to open ("Reload to update the app").
 - **Tabs.** Tabs with the same database tell each other about their writes (`BroadcastChannel`); a tab still on
-  an older app version lets go of the database when a newer one adds a collection.
+  an older app version lets go of the database when a newer one adds a collection. Each write reads the rows it
+  changes from storage in its own transaction, so a `patch` keeps fields another tab changed a moment earlier, and
+  a change made in one tab is never taken as pushed by another tab's push of an older version.
 - **Changes.** `collection.subscribe((changes) => …)` hears every change, here or in another tab or from the
   server. `localDbCollectionOptions({ collection })` is the TanStack DB collection on top (what data sets use).
 - **Supabase.** `new SupabaseReplication({ client, collection, schema })` per collection: pulls everything

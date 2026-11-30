@@ -18,6 +18,9 @@ next pull request after a release moves its entries under `## <version> (<date>)
 - The generated SQL's header comment and `schemaMismatches`' messages say "the store" instead of RxDB (nothing
   else in the SQL changes).
 - A row the server refuses no longer holds back the other rows of its collection; it's retried with the next sync.
+- Two tabs writing the same row at once keep both changes: each write reads the row from storage in its own
+  transaction instead of using the tab's copy, and TanStack DB updates store only the changed fields (new
+  `bulkPatch`). A change made in one tab is no longer marked as pushed when another tab pushes an older version.
 
 ## 1.3.0 (2026-11-29)
 

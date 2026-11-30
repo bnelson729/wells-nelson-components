@@ -34,11 +34,20 @@ export interface WriteOp {
 	delete?: string[];
 }
 
+/** What `BackendConnection.update` writes: given the rows as stored, the rows to put and delete. */
+export type UpdateFn = (current: (StoredRecord | undefined)[]) => { put?: StoredRecord[]; delete?: string[] };
+
 export interface BackendConnection {
 	getAll(store: string): Promise<(StoredRecord | MetaRecord)[]>;
 	get(store: string, ids: string[]): Promise<((StoredRecord | MetaRecord) | undefined)[]>;
 	/** Every op in one transaction: all of it is stored, or none. */
 	write(ops: WriteOp[]): Promise<void>;
+	/**
+	 * Read the rows `ids` of one store and write what `fn` returns, in one transaction, so no
+	 * other write (from any tab) lands between the read and the write. `fn` runs synchronously;
+	 * if it throws, nothing is written and the error is rethrown.
+	 */
+	update(store: string, ids: string[], fn: UpdateFn): Promise<void>;
 	close(): void;
 }
 
@@ -97,6 +106,13 @@ export function memoryBackend(): StorageBackend {
 						for (const id of op.delete ?? []) t.delete(id);
 						for (const r of op.put ?? []) t.set(r.id, clone(r));
 					}
+				},
+				async update(store, ids, fn) {
+					check();
+					const t = table(store);
+					const out = fn(ids.map((id) => (t.has(id) ? clone(t.get(id)) : undefined)) as StoredRecord[]);
+					for (const id of out.delete ?? []) t.delete(id);
+					for (const r of out.put ?? []) t.set(r.id, clone(r));
 				},
 				close() {
 					open = false;
@@ -208,6 +224,38 @@ export function indexedDbBackend(options: IndexedDbBackendOptions = {}): Storage
 						for (const r of op.put ?? []) os.put(r);
 					}
 					await finished;
+				},
+				async update(store, ids, fn) {
+					const tx = (await connect()).transaction(store, 'readwrite');
+					const finished = done(tx);
+					const os = tx.objectStore(store);
+					const current: (StoredRecord | undefined)[] = new Array(ids.length);
+					let failure: { error: unknown } | null = null;
+					// Called from the last read's success handler, while the transaction is still active.
+					const finish = () => {
+						try {
+							const out = fn(current);
+							for (const id of out.delete ?? []) os.delete(id);
+							for (const r of out.put ?? []) os.put(r);
+						} catch (error) {
+							failure = { error };
+							tx.abort();
+						}
+					};
+					let left = ids.length;
+					if (left === 0) finish();
+					ids.forEach((id, i) => {
+						const r = os.get(id) as IDBRequest<StoredRecord | undefined>;
+						r.onsuccess = () => {
+							current[i] = r.result;
+							if (--left === 0) finish();
+						};
+					});
+					try {
+						await finished;
+					} catch (err) {
+						throw failure ? (failure as { error: unknown }).error : err;
+					}
 				},
 				close() {
 					closed = true;

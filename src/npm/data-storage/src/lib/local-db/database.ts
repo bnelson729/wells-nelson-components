@@ -5,6 +5,7 @@ import {
 	type MetaRecord,
 	type StorageBackend,
 	type StoredRecord,
+	type UpdateFn,
 	type WriteOp
 } from './backend.js';
 import { migrateDoc, normalizeDoc, type CollectionSchema } from './schema.js';
@@ -70,7 +71,11 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 	#channel: BroadcastChannel | null = null;
 	#closed = false;
 	#closeListeners = new Set<() => void>();
-	/** Last `rev` given out: every local write gets the next one, so `rev` orders changes. */
+	/**
+	 * Highest `rev` seen. A write gives a row the next one, and always more than the row's stored
+	 * `rev` (read in the write's own transaction), so two versions of a row never share a `rev`,
+	 * even when they were written by different tabs.
+	 */
 	seq = 0;
 
 	/** Use `openLocalDatabase`. */
@@ -118,9 +123,15 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 		return next;
 	}
 
-	/** Store `ops` in one transaction. Call inside `serial`. */
-	async store(ops: WriteOp[]) {
-		await this.#conn.write(ops);
+	/** Read rows of `collection` and write what `fn` returns, in one transaction. Call inside `serial`. */
+	async update(collection: string, ids: string[], fn: UpdateFn) {
+		await this.#conn.update(collection, ids, fn);
+	}
+
+	/** The `rev` for a new version of `prev` (as stored). */
+	nextRev(prev: StoredRecord | undefined) {
+		this.seq = Math.max(this.seq, prev?.rev ?? 0) + 1;
+		return this.seq;
 	}
 
 	/** Tell other tabs which rows changed. */
@@ -275,6 +286,10 @@ export class LocalCollection<T extends { id: string }> {
 	}
 
 	// ------------------------------------------------------------ writes
+	//
+	// Every write reads the rows it changes from storage and writes them back in one transaction
+	// (see `#write`), never from this tab's copy in memory: another tab may have changed them a
+	// moment ago, and its message saying so may not have arrived yet.
 
 	/** Insert or replace whole rows, in one transaction. Throws (writing nothing) if any row is invalid. */
 	bulkUpsert(docs: T[]): Promise<void> {
@@ -285,37 +300,59 @@ export class LocalCollection<T extends { id: string }> {
 		} catch (err) {
 			return Promise.reject(err);
 		}
-		return this.db.serial(async () => {
-			const next = new Map<string, StoredRecord>();
-			for (const doc of rows) {
-				const id = doc.id as string;
-				const prev = next.get(id) ?? this.#rows.get(id);
-				next.set(id, {
-					id,
-					doc,
-					deleted: false,
-					rev: ++this.db.seq,
-					dirty: this.db.replicated,
-					master: prev?.master ?? null
-				});
+		return this.#write(
+			rows.map((d) => d.id as string),
+			(current) => {
+				const put = new Map<string, StoredRecord>();
+				for (const doc of rows) {
+					const id = doc.id as string;
+					const prev = put.get(id) ?? current.get(id);
+					put.set(id, {
+						id,
+						doc,
+						deleted: false,
+						rev: this.db.nextRev(prev),
+						dirty: this.db.replicated,
+						master: prev?.master ?? null
+					});
+				}
+				return { put: [...put.values()] };
 			}
-			await this.#commit([...next.values()], []);
-		});
+		);
 	}
 
 	upsert(doc: T): Promise<void> {
 		return this.bulkUpsert([doc]);
 	}
 
+	/**
+	 * Change some fields of rows, in one transaction; each change applies to the row as stored, so
+	 * fields another tab changed meanwhile are kept. Rows that don't exist are skipped. Throws
+	 * (writing nothing) if any changed row is invalid. Returns how many rows were changed.
+	 */
+	async bulkPatch(changes: { id: string; fields: Partial<T> }[]): Promise<number> {
+		if (changes.length === 0) return 0;
+		let patched = 0;
+		await this.#write(
+			changes.map((c) => c.id),
+			(current) => {
+				const put = new Map<string, StoredRecord>();
+				for (const { id, fields } of changes) {
+					const prev = put.get(id) ?? current.get(id);
+					if (!prev || prev.deleted) continue;
+					const doc = normalizeDoc(this.name, this.schema, { ...prev.doc, ...fields, id });
+					put.set(id, { ...prev, doc, rev: this.db.nextRev(prev), dirty: this.db.replicated });
+				}
+				patched = put.size;
+				return { put: [...put.values()] };
+			}
+		);
+		return patched;
+	}
+
 	/** Change some fields of a row. Returns false when there's no such row. */
 	patch(id: string, fields: Partial<T>): Promise<boolean> {
-		return this.db.serial(async () => {
-			const prev = this.#rows.get(id);
-			if (!prev || prev.deleted) return false;
-			const doc = normalizeDoc(this.name, this.schema, { ...prev.doc, ...fields, id });
-			await this.#commit([{ ...prev, doc, rev: ++this.db.seq, dirty: this.db.replicated }], []);
-			return true;
-		});
+		return this.bulkPatch([{ id, fields }]).then((n) => n > 0);
 	}
 
 	/**
@@ -323,25 +360,26 @@ export class LocalCollection<T extends { id: string }> {
 	 * has been pushed; give `fields` (e.g. a fresh `updated_at`) to change them as they go.
 	 * Returns how many rows were removed.
 	 */
-	bulkRemove(ids: string[], fields: Partial<T> = {}): Promise<number> {
-		if (ids.length === 0) return Promise.resolve(0);
-		return this.db.serial(async () => {
+	async bulkRemove(ids: string[], fields: Partial<T> = {}): Promise<number> {
+		if (ids.length === 0) return 0;
+		let removed = 0;
+		await this.#write([...new Set(ids)], (current, unique) => {
 			const put: StoredRecord[] = [];
 			const purge: string[] = [];
-			for (const id of new Set(ids)) {
-				const prev = this.#rows.get(id);
+			for (const id of unique) {
+				const prev = current.get(id);
 				if (!prev || prev.deleted) continue;
 				// Never on the server and nothing to push: nothing to keep.
 				if (!this.db.replicated) purge.push(id);
 				else {
 					const doc = normalizeDoc(this.name, this.schema, { ...prev.doc, ...fields, id });
-					put.push({ ...prev, doc, deleted: true, rev: ++this.db.seq, dirty: true });
+					put.push({ ...prev, doc, deleted: true, rev: this.db.nextRev(prev), dirty: true });
 				}
 			}
-			const removed = put.length + purge.length;
-			await this.#commit(put, purge);
-			return removed;
+			removed = put.length + purge.length;
+			return { put, purge };
 		});
+		return removed;
 	}
 
 	remove(id: string, fields: Partial<T> = {}): Promise<boolean> {
@@ -371,28 +409,26 @@ export class LocalCollection<T extends { id: string }> {
 
 	/**
 	 * The server took version `rev` of the row and now holds it as `modified` (null when it
-	 * didn't say). A row changed again since stays pending; a pushed removal is forgotten.
-	 * `skipped`: never sent, on purpose (e.g. a container being removed from this device).
+	 * didn't say). A row changed again since (here or in another tab) stays pending; a pushed
+	 * removal is forgotten. `skipped`: never sent, on purpose (e.g. a container being removed
+	 * from this device).
 	 */
 	markPushed(id: string, rev: number, modified: string | null, skipped = false): Promise<void> {
-		return this.db.serial(async () => {
-			const prev = this.#rows.get(id);
-			if (!prev) return;
+		return this.#write([id], (current) => {
+			const prev = current.get(id);
+			if (!prev) return {};
 			const master = skipped ? prev.master : modified;
-			if (prev.rev !== rev) {
-				if (master !== prev.master) await this.#commit([{ ...prev, master }], []);
-				return;
-			}
-			if (prev.deleted) await this.#commit([], [id]);
-			else await this.#commit([{ ...prev, dirty: false, master }], []);
+			if (prev.rev !== rev) return master !== prev.master ? { put: [{ ...prev, master }] } : {};
+			if (prev.deleted) return { purge: [id] };
+			return { put: [{ ...prev, dirty: false, master }] };
 		});
 	}
 
 	/** The server doesn't have the row (any more): push it as new. */
 	resetMaster(id: string): Promise<void> {
-		return this.db.serial(async () => {
-			const prev = this.#rows.get(id);
-			if (prev && prev.master !== null) await this.#commit([{ ...prev, master: null }], []);
+		return this.#write([id], (current) => {
+			const prev = current.get(id);
+			return prev && prev.master !== null ? { put: [{ ...prev, master: null }] } : {};
 		});
 	}
 
@@ -402,41 +438,45 @@ export class LocalCollection<T extends { id: string }> {
 	 * on top of this server version. Rows the schema doesn't accept are skipped. Returns, per id,
 	 * whether the local change was kept.
 	 */
-	applyRemote(rows: RemoteRow[]): Promise<Map<string, 'kept-local' | 'took-remote'>> {
-		return this.db.serial(async () => {
-			const put: StoredRecord[] = [];
-			const purge: string[] = [];
-			const result = new Map<string, 'kept-local' | 'took-remote'>();
-			for (const row of rows) {
-				let doc: Record<string, unknown>;
-				try {
-					doc = normalizeDoc(this.name, this.schema, row.doc);
-				} catch (err) {
-					console.warn('Skipped a row from the server', err);
-					continue;
-				}
-				const id = doc.id as string;
-				const prev = put.find((p) => p.id === id) ?? this.#rows.get(id);
-				if (prev?.dirty && localWins(prev.doc, doc)) {
-					put.push({ ...prev, master: row.modified });
-					result.set(id, 'kept-local');
-					continue;
-				}
-				result.set(id, 'took-remote');
-				if (row.deleted) {
-					if (prev) purge.push(id);
-					continue;
-				}
-				if (prev && !prev.deleted && !prev.dirty && prev.master === row.modified && sameDoc(prev.doc, doc)) continue;
-				put.push({ id, doc, deleted: false, rev: ++this.db.seq, dirty: false, master: row.modified });
+	async applyRemote(rows: RemoteRow[]): Promise<Map<string, 'kept-local' | 'took-remote'>> {
+		const valid: { doc: Record<string, unknown>; row: RemoteRow }[] = [];
+		for (const row of rows) {
+			try {
+				valid.push({ doc: normalizeDoc(this.name, this.schema, row.doc), row });
+			} catch (err) {
+				console.warn('Skipped a row from the server', err);
 			}
-			const byId = new Map(put.map((p) => [p.id, p]));
-			await this.#commit(
-				[...byId.values()],
-				purge.filter((id) => !byId.has(id))
-			);
-			return result;
-		});
+		}
+		const result = new Map<string, 'kept-local' | 'took-remote'>();
+		if (valid.length === 0) return result;
+		await this.#write(
+			valid.map((v) => v.doc.id as string),
+			(current) => {
+				result.clear();
+				const put = new Map<string, StoredRecord>();
+				const purge = new Set<string>();
+				for (const { doc, row } of valid) {
+					const id = doc.id as string;
+					const prev = purge.has(id) ? undefined : (put.get(id) ?? current.get(id));
+					if (prev?.dirty && localWins(prev.doc, doc)) {
+						put.set(id, { ...prev, master: row.modified });
+						result.set(id, 'kept-local');
+						continue;
+					}
+					result.set(id, 'took-remote');
+					if (row.deleted) {
+						put.delete(id);
+						if (prev) purge.add(id);
+						continue;
+					}
+					if (prev && !prev.deleted && !prev.dirty && prev.master === row.modified && sameDoc(prev.doc, doc)) continue;
+					purge.delete(id);
+					put.set(id, { id, doc, deleted: false, rev: this.db.nextRev(prev), dirty: false, master: row.modified });
+				}
+				return { put: [...put.values()], purge: [...purge] };
+			}
+		);
+		return result;
 	}
 
 	// ------------------------------------------------------------ internals
@@ -444,45 +484,58 @@ export class LocalCollection<T extends { id: string }> {
 	/** Another tab wrote these rows: read them again and tell subscribers what changed. */
 	async reload(ids: string[]) {
 		const stored = await this.db.read(this.name, ids);
+		const next = new Map<string, StoredRecord | undefined>();
+		ids.forEach((id, i) => next.set(id, stored[i]));
+		this.#apply(next);
+	}
+
+	/**
+	 * Read `ids` from storage and write what `fn` returns, in one transaction (queued behind this
+	 * tab's other writes). `fn` sees the rows as stored, never this tab's possibly stale copies.
+	 * Then memory takes the stored state of every row read, subscribers are told what changed,
+	 * and other tabs which rows were written.
+	 */
+	async #write(
+		ids: string[],
+		fn: (current: Map<string, StoredRecord>, ids: string[]) => { put?: StoredRecord[]; purge?: string[] }
+	): Promise<void> {
+		const unique = [...new Set(ids)];
+		await this.db.serial(async () => {
+			let written: { put?: StoredRecord[]; purge?: string[] } = {};
+			let read: (StoredRecord | undefined)[] = [];
+			await this.db.update(this.name, unique, (current) => {
+				read = current;
+				const byId = new Map<string, StoredRecord>();
+				current.forEach((r, i) => r && byId.set(unique[i], r));
+				written = fn(byId, unique);
+				return { put: written.put, delete: written.purge };
+			});
+			const next = new Map<string, StoredRecord | undefined>();
+			unique.forEach((id, i) => next.set(id, read[i]));
+			for (const id of written.purge ?? []) next.set(id, undefined);
+			for (const r of written.put ?? []) next.set(r.id, r);
+			this.#apply(next);
+			this.db.announce(this.name, [...(written.put ?? []).map((r) => r.id), ...(written.purge ?? [])]);
+		});
+	}
+
+	/** Take the stored state of these rows into memory, and tell subscribers what visibly changed. */
+	#apply(next: Map<string, StoredRecord | undefined>) {
 		const changes: ChangeEvent<T>[] = [];
-		ids.forEach((id, i) => {
-			const next = stored[i];
+		for (const [id, r] of next) {
 			const prev = this.#rows.get(id);
+			if (r) {
+				this.#rows.set(id, r);
+				this.db.seq = Math.max(this.db.seq, r.rev);
+			} else this.#rows.delete(id);
 			const wasVisible = prev && !prev.deleted;
-			const isVisible = next && !next.deleted;
-			if (next) this.#rows.set(id, next);
-			else this.#rows.delete(id);
-			if (isVisible && (!wasVisible || !sameDoc(prev.doc, next.doc))) {
-				changes.push({ type: 'upsert', id, doc: clone(next.doc) as T });
+			const isVisible = r && !r.deleted;
+			if (isVisible && (!wasVisible || !sameDoc(prev.doc, r.doc))) {
+				changes.push({ type: 'upsert', id, doc: clone(r.doc) as T });
 			} else if (wasVisible && !isVisible) {
 				changes.push({ type: 'delete', id, doc: clone(prev.doc) as T });
 			}
-		});
-		this.#emit(changes);
-	}
-
-	/** Store, then apply in memory, then tell this tab's subscribers and other tabs. */
-	async #commit(put: StoredRecord[], purge: string[]) {
-		if (put.length === 0 && purge.length === 0) return;
-		await this.db.store([{ store: this.name, put, delete: purge }]);
-		const changes: ChangeEvent<T>[] = [];
-		for (const r of put) {
-			const prev = this.#rows.get(r.id);
-			this.#rows.set(r.id, r);
-			const wasVisible = prev && !prev.deleted;
-			if (!r.deleted && (!wasVisible || !sameDoc(prev.doc, r.doc))) {
-				changes.push({ type: 'upsert', id: r.id, doc: clone(r.doc) as T });
-			} else if (r.deleted && wasVisible) {
-				changes.push({ type: 'delete', id: r.id, doc: clone(prev.doc) as T });
-			}
 		}
-		for (const id of purge) {
-			const prev = this.#rows.get(id);
-			this.#rows.delete(id);
-			if (prev && !prev.deleted) changes.push({ type: 'delete', id, doc: clone(prev.doc) as T });
-		}
-		// Even replication bookkeeping (nothing visible changed): other tabs keep the same state.
-		this.db.announce(this.name, [...put.map((r) => r.id), ...purge]);
 		this.#emit(changes);
 	}
 
