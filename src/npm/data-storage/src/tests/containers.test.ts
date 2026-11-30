@@ -1,7 +1,7 @@
-import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../lib/database.js';
 import { createDataSet } from '../lib/dataset.js';
+import { memoryBackend } from '../lib/local-db/backend.js';
 import { eventually, makeStore, type Docs } from './fixture.js';
 
 type Store = ReturnType<typeof makeStore>;
@@ -21,7 +21,7 @@ async function started() {
 /** A second data set posing as "cloud" so copies can be exercised without Supabase. */
 async function fakeCloud(store: Store) {
 	const db = await openDatabase<Docs>(`${store.config.appKey}_fakecloud`, store.config, {
-		storage: getRxStorageMemory
+		storage: memoryBackend()
 	});
 	cleanup.push(() => db.remove());
 	return createDataSet<Docs>('cloud', db, store.config);
@@ -30,7 +30,7 @@ async function fakeCloud(store: Store) {
 async function seedProject(store: Store) {
 	const ds = store.app.local!;
 	const projectId = store.ops.createContainer(ds, { name: 'Launch' });
-	await eventually(() => ds.db.collections.projects.findOne(projectId).exec());
+	await eventually(() => ds.db.collections.projects.get(projectId));
 	const t = Date.now();
 	await store.ops.insertContainerDocs(ds, {
 		tasks: [

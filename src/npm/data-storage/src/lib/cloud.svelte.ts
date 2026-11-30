@@ -1,13 +1,13 @@
 import type { User } from '@supabase/supabase-js';
-import type { RxSupabaseReplicationState } from 'rxdb/plugins/replication-supabase';
-import type { Subscription } from 'rxjs';
 import { tick } from 'svelte';
 import type { AppState } from './app.svelte.js';
-import { openDatabase, type Database, type StorageFactory } from './database.js';
+import { openDatabase, type Database } from './database.js';
 import { createDataSet, disposeDataSet } from './dataset.js';
 import { reportError } from './errors.js';
+import type { StorageBackend } from './local-db/backend.js';
+import { SupabaseReplication, type ReplicationClient } from './local-db/replication.js';
 import { Persisted } from './persisted.svelte.js';
-import { replicationClient, schemaNotExposed, type SupabaseApi } from './supabase.js';
+import { schemaNotExposed, type SupabaseApi } from './supabase.js';
 import { containerIdOf, type DocMap, type Role, type StoreSchema } from './types.js';
 
 interface UserSyncState {
@@ -34,9 +34,9 @@ const CONTAINER_WAIT_MS = 20_000;
 
 /** Push errors caused by the server refusing the write (RLS, triggers), not by connectivity. */
 export function isRejection(err: unknown): boolean {
-	const e = err as { parameters?: { direction?: string; errors?: { code?: string }[] } };
-	if (e?.parameters?.direction !== 'push') return false;
-	const code = e.parameters.errors?.[0]?.code;
+	const e = err as { direction?: string; code?: string };
+	if (e?.direction !== 'push') return false;
+	const code = e.code;
 	// 42501: RLS violation; P0001: raised by a trigger (e.g. last owner); 23xxx: constraint violations.
 	return !!code && (code === '42501' || code === 'P0001' || code.startsWith('23'));
 }
@@ -47,12 +47,8 @@ export function isRejection(err: unknown): boolean {
  */
 export function errorMessage(err: unknown, schema?: string): string {
 	if (err && typeof err === 'object') {
-		const e = err as {
-			message?: string;
-			code?: string;
-			parameters?: { errors?: { message?: string; code?: string }[] };
-		};
-		const inner = e.parameters?.errors?.[0];
+		const e = err as { message?: string; code?: string; cause?: { message?: string; code?: string } };
+		const inner = e.cause && typeof e.cause === 'object' ? e.cause : undefined;
 		const unexposed = schema ? (schemaNotExposed(inner, schema) ?? schemaNotExposed(e, schema)) : null;
 		return unexposed ?? inner?.message ?? e.message ?? String(err);
 	}
@@ -73,7 +69,8 @@ export interface CloudSyncOptions<D extends DocMap<D>> {
 	 * Must match the SQL (`generateMigration({ ownership })`).
 	 */
 	ownership?: 'members' | 'user';
-	storage?: StorageFactory;
+	/** Where the cloud data set keeps its rows (default: IndexedDB in the browser, memory elsewhere). */
+	storage?: StorageBackend;
 	/**
 	 * Longest start-up waits for Supabase to confirm the stored session (default 300 ms). It may
 	 * need the network, to refresh an expired token; past this, the cloud data already on this
@@ -107,11 +104,10 @@ export class CloudSync<D extends DocMap<D>> {
 	#sb: SupabaseApi;
 	#roles: boolean;
 	#ownership: 'members' | 'user';
-	#storage: StorageFactory | undefined;
+	#storage: StorageBackend | undefined;
 	#sessionWaitMs: number;
 	#state: Persisted<UserSyncState>;
-	#replications: RxSupabaseReplicationState<any>[] = [];
-	#subscriptions: Subscription[] = [];
+	#replications: SupabaseReplication<any>[] = [];
 	#activeReps = new Set<number>();
 	#writeVersion = 0;
 	#settling = false;
@@ -269,7 +265,7 @@ export class CloudSync<D extends DocMap<D>> {
 		const db = await openDatabase<D>(
 			`${this.#appKey}_cloud_${user.id.replace(/[^a-z0-9]/gi, '').toLowerCase()}`,
 			this.#schema,
-			{ storage: this.#storage }
+			{ storage: this.#storage, replicated: true }
 		);
 		this.user = user;
 		this.sessionExpired = false;
@@ -321,65 +317,51 @@ export class CloudSync<D extends DocMap<D>> {
 	}
 
 	async #startReplication(db: Database<D>) {
-		const { replicateSupabase } = await import('rxdb/plugins/replication-supabase');
-		const sb = replicationClient(this.#sb.getClient()!, this.#sb.schema);
+		const client = this.#sb.getClient() as unknown as ReplicationClient;
 		this.#schema.collections.forEach((name, index) => {
 			const isContainer = name === this.#schema.container;
-			const rep = replicateSupabase<any>({
-				replicationIdentifier: `supabase-${name}`,
-				client: sb,
-				tableName: name,
-				collection: db.collections[name] as any,
-				live: true,
-				waitForLeadership: false,
-				retryTime: 10_000,
-				autoStart: true,
-				pull: { batchSize: 200 },
-				push: {
-					batchSize: 50,
-					modifier: async (doc: any) => {
-						const containerId = containerIdOf(this.#schema, name, doc);
-						if (this.#state.value.blocked.includes(containerId)) return null;
-						if (!isContainer) await this.#afterContainer(containerId);
-						return doc;
-					}
-				}
-			});
-			this.#replications.push(rep);
-			this.#subscriptions.push(
-				rep.error$.subscribe((err) => {
+			const rep = new SupabaseReplication<any>({
+				client,
+				table: name,
+				schema: this.#sb.schema,
+				collection: db.collections[name] as never,
+				retryMs: 10_000,
+				pullBatchSize: 200,
+				pushBatchSize: 50,
+				beforePush: async (doc) => {
+					const containerId = containerIdOf(this.#schema, name, doc);
+					if (this.#state.value.blocked.includes(containerId)) return null;
+					if (!isContainer) await this.#afterContainer(containerId);
+					return doc;
+				},
+				onError: (err) => {
 					this.error = errorMessage(err, this.#sb.schema);
 					if (isRejection(err)) this.rejectedWrite = this.error;
 					// Offline failures are expected; anything else is worth knowing about.
-					if (isRejection(err) || this.online)
-						reportError(
-							'sync',
-							this.error,
-							`${name} ${(err as { parameters?: { direction?: string } }).parameters?.direction ?? ''}`
-						);
-				}),
-				rep.active$.subscribe((isActive) => {
+					if (isRejection(err) || this.online) reportError('sync', this.error, `${name} ${err.direction}`);
+				},
+				onActive: (isActive) => {
 					if (isActive) this.#activeReps.add(index);
 					else this.#activeReps.delete(index);
 					this.active = this.#activeReps.size > 0;
-				}),
-				rep.received$.subscribe((doc) => {
+				},
+				onReceived: (doc) => {
 					// Pulled back from Supabase: it got there (possibly in an earlier session).
 					if (isContainer && this.#unsent.has(doc.id)) this.#containerSent(doc.id);
 					this.#scheduleSettle();
-				}),
-				rep.sent$.subscribe((doc) => {
+				},
+				onSent: (doc) => {
 					if (isContainer) this.#containerSent(doc.id);
 					this.#scheduleSettle();
-				})
-			);
+				}
+			});
+			this.#replications.push(rep);
+			rep.start();
 		});
 	}
 
 	async #teardown(removeData: boolean) {
 		clearTimeout(this.#settleTimer);
-		for (const sub of this.#subscriptions) sub.unsubscribe();
-		this.#subscriptions = [];
 		const reps = this.#replications;
 		this.#replications = [];
 		this.#activeReps.clear();
@@ -472,14 +454,14 @@ export class CloudSync<D extends DocMap<D>> {
 		this.#lastMembershipCheck = Date.now();
 		try {
 			const memberOf = await this.#sb.fetchMyMemberships(this.email);
-			const containers = await ds.db.collections[this.#schema.container].find().exec();
+			const containers = ds.db.collections[this.#schema.container].find();
 			if (ds !== this.#app.cloud) return;
 			this.#update((s) => {
 				if (this.#roles) {
 					s.roles = Object.fromEntries([...memberOf].filter((e): e is [string, Role] => e[1] !== null));
 				}
 				s.revoked = containers
-					.map((c) => c.primary as string)
+					.map((c) => c.id)
 					.filter((id) => !memberOf.has(id) && !(id in s.pending) && !s.blocked.includes(id));
 				// A container that was re-shared becomes pushable again.
 				s.blocked = s.blocked.filter((id) => !memberOf.has(id));

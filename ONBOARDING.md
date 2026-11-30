@@ -58,8 +58,7 @@ Work on a branch (`git switch -c feat/initial-site`); `main` deploys. Then add t
 Dependencies: `@sveltejs/kit`, `@sveltejs/adapter-static`, `@sveltejs/vite-plugin-svelte`, `svelte`,
 `svelte-check`, `typescript`, `vite`, `vitest`, `eslint`, `typescript-eslint`, `eslint-plugin-svelte`, `prettier`,
 `prettier-plugin-svelte` and `@wells-nelson/build-tools` (dev); `@supabase/supabase-js`, `@tanstack/db`,
-`@tanstack/rxdb-db-collection`, `@tanstack/svelte-db`, `rxdb`, `rxjs` and the three `@wells-nelson/*` runtime
-packages. Add `"overrides": { "rxdb": "$rxdb" }` so there's one RxDB. Pin pre-release versions exactly (the
+`@tanstack/svelte-db` and the three `@wells-nelson/*` runtime packages. Pin pre-release versions exactly (the
 `@tanstack` packages are `1.0.0-rc…`: no `^`), so every site runs the version that was tested.
 
 **The configs**, each a few lines on the shared ones in `@wells-nelson/build-tools`:
@@ -107,7 +106,6 @@ export const store = createSyncedStore<DocTypes, 'projects'>({
 	appKey: 'pm',
 	nouns: { singular: 'project', plural: 'projects' },
 	env: envConfig(import.meta.env),
-	storage: getRxStorageDexie,
 	supabaseSchema: 'project_manager',
 	collections: COLLECTION_NAMES,
 	schemas,
@@ -125,7 +123,7 @@ Pages that decide from "all containers" wait for `app.restored`; the page that l
 one with `defaultContainerToOpen(prefs, { ready, restored: app.restored, exists })`.
 
 Read data with `useLiveQuery((q) => q.from({ p: app.cloud.projects }))`; write with the row helpers in `ops`
-(`insertDoc`, `patch`, `removeDocs`, `bulkWrite`, `docsWhere`, `createContainer`…), never with RxDB directly.
+(`insertDoc`, `patch`, `removeDocs`, `bulkWrite`, `docsWhere`, `createContainer`…), never with the device database directly.
 
 ### Writes and errors
 
@@ -185,7 +183,7 @@ in this repository's tests (`sql-apply.test.ts`); to check a site's own addition
 - `+error.svelte` for unknown addresses: GitHub Pages serves `404.html` (the SPA shell) for every path. It's
   `<ErrorPage status={page.status} message={page.error?.message} homeHref={resolve('/')} />` from `displays`.
 - A site that only reports errors (no synced storage) imports from `@wells-nelson/data-storage/core` and leaves
-  RxDB, TanStack DB and rxjs out of its dependencies.
+  TanStack DB out of its dependencies.
 - Logic that decides things (what a screen starts with, what an action changes) goes in plain TypeScript or a
   small rune class next to the domain code, with unit tests; the page wires it to markup.
 

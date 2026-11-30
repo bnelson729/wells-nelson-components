@@ -1,53 +1,7 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
-import { errorMessage } from '../lib/cloud.svelte.js';
-import { createSupabaseApi, friendlyError, replicationClient, schemaNotExposed } from '../lib/supabase.js';
-
-/** The bits of a Supabase client RxDB's replication calls, recording what it was asked. */
-function fakeClient() {
-	const subscriptions: { type: string; filter: Record<string, unknown> }[] = [];
-	const channel = {
-		on(type: string, filter: Record<string, unknown>) {
-			subscriptions.push({ type, filter });
-			return channel;
-		},
-		subscribe: vi.fn(() => channel)
-	};
-	const client = {
-		from: vi.fn((table: string) => ({ table })),
-		channel: vi.fn(() => channel),
-		removeChannel: vi.fn()
-	};
-	return { client: client as unknown as SupabaseClient, raw: client, subscriptions };
-}
-
-describe('replicationClient', () => {
-	it('returns the client unchanged for the public schema', () => {
-		const { client } = fakeClient();
-		expect(replicationClient(client, 'public')).toBe(client);
-	});
-
-	it('points realtime subscriptions at the custom schema', () => {
-		const { client, subscriptions } = fakeClient();
-		const wrapped = replicationClient(client, 'demo_lists');
-		wrapped
-			.channel('supabase-lists')
-			.on('postgres_changes' as never, { event: '*', schema: 'public', table: 'lists' } as never, () => {})
-			.subscribe();
-		expect(subscriptions).toEqual([
-			{ type: 'postgres_changes', filter: { event: '*', schema: 'demo_lists', table: 'lists' } }
-		]);
-	});
-
-	it('passes table queries and channel removal through', () => {
-		const { client, raw } = fakeClient();
-		const wrapped = replicationClient(client, 'demo_lists');
-		expect(wrapped.from('lists')).toEqual({ table: 'lists' });
-		const ch = wrapped.channel('x');
-		void wrapped.removeChannel(ch);
-		expect(raw.removeChannel).toHaveBeenCalledWith(ch);
-	});
-});
+import { describe, expect, it } from 'vitest';
+import { errorMessage, isRejection } from '../lib/cloud.svelte.js';
+import { ReplicationError } from '../lib/local-db/replication.js';
+import { createSupabaseApi, friendlyError, schemaNotExposed } from '../lib/supabase.js';
 
 describe('createSupabaseApi', () => {
 	const members = {
@@ -92,16 +46,18 @@ describe('unexposed schema errors', () => {
 	});
 
 	it('explains replication errors too', () => {
-		const replicationError = {
-			message: 'RC_PULL',
-			parameters: { direction: 'pull', errors: [{ code: 'PGRST106', message: 'Invalid schema: demo_lists' }] }
-		};
-		expect(errorMessage(replicationError, 'demo_lists')).toBe(hint);
-		expect(
-			errorMessage(
-				{ message: 'RC_PULL', parameters: { errors: [{ code: '08006', message: 'Failed to fetch' }] } },
-				'demo_lists'
-			)
-		).toBe('Failed to fetch');
+		const unexposed = { code: 'PGRST106', message: 'Invalid schema: demo_lists' };
+		expect(errorMessage(new ReplicationError('pull', 'lists', unexposed, unexposed.code), 'demo_lists')).toBe(hint);
+		expect(errorMessage(new ReplicationError('push', 'lists', new TypeError('Failed to fetch')), 'demo_lists')).toBe(
+			'Failed to fetch'
+		);
+	});
+
+	it('tells refused writes from failed connections', () => {
+		expect(isRejection(new ReplicationError('push', 'lists', { message: 'RLS' }, '42501'))).toBe(true);
+		expect(isRejection(new ReplicationError('push', 'lists', { message: 'last owner' }, 'P0001'))).toBe(true);
+		expect(isRejection(new ReplicationError('push', 'lists', { message: 'dup' }, '23503'))).toBe(true);
+		expect(isRejection(new ReplicationError('pull', 'lists', { message: 'RLS' }, '42501'))).toBe(false);
+		expect(isRejection(new ReplicationError('push', 'lists', new TypeError('Failed to fetch')))).toBe(false);
 	});
 });

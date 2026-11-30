@@ -2,10 +2,11 @@ import { tick } from 'svelte';
 import { AppState } from './app.svelte.js';
 import { CloudSync } from './cloud.svelte.js';
 import { createContainerOps, type RemapHook } from './containers.js';
-import { openDatabase, setStorageFactory, type StorageFactory } from './database.js';
+import { openDatabase } from './database.js';
 import { createDataSet, type DataSet } from './dataset.js';
 import type { EnvConfig } from './env.js';
 import { onWriteError, remoteReporter, reportError, setErrorReporter } from './errors.js';
+import { removeRxdbData, type StorageBackend } from './local-db/backend.js';
 import { DevicePrefs, defaultPrefsKeys } from './prefs.svelte.js';
 import { createSupabaseApi, type MembersConfig } from './supabase.js';
 import { Tombstones } from './tombstones.svelte.js';
@@ -24,8 +25,16 @@ export interface SyncedStoreConfig<
 	nouns: Nouns;
 	/** From `envConfig(import.meta.env)`. */
 	env: EnvConfig;
-	/** RxDB storage, e.g. `getRxStorageDexie` (browser) or `getRxStorageMemory` (tests). */
-	storage: StorageFactory;
+	/**
+	 * Where the device databases keep their rows. Default: IndexedDB in the browser
+	 * (`indexedDbBackend()`), memory anywhere else (`memoryBackend()`, e.g. in unit tests).
+	 */
+	storage?: StorageBackend;
+	/**
+	 * Delete the IndexedDB databases RxDB left for this app (default true). Their rows aren't
+	 * carried over: local-only data starts empty and cloud data comes back from Supabase.
+	 */
+	removeRxdbData?: boolean;
 	/** viewer / editor / owner roles (needs the roles variant of the SQL migration). */
 	roles?: boolean;
 	/**
@@ -74,29 +83,13 @@ export interface SyncedStoreConfig<
 }
 
 /**
- * The most collections an app can declare. The open-source RxDB keeps at most 13 collections open
- * at once, across every database (the 14th waits about 2 seconds, the 15th fails), and the local
- * and cloud data sets are open together, each with every collection.
- */
-export const MAX_COLLECTIONS = 6;
-
-/**
  * Wire the whole storage layer for an app from one config: app state (local + cloud data
  * sets), cloud sync, tombstones, device prefs, the Supabase members API and container
  * operations. Create it once in a module and import it where needed.
- *
- * Throws when `collections` has more than `MAX_COLLECTIONS` names: keep new data in an existing
- * collection instead (new fields, or rows of a new kind).
  */
 export function createSyncedStore<D extends DocMap<D>, C extends CollectionName<D> = CollectionName<D>>(
 	config: SyncedStoreConfig<D, C>
 ) {
-	if (config.collections.length > MAX_COLLECTIONS) {
-		throw new Error(
-			`${config.appKey} declares ${config.collections.length} collections, but at most ${MAX_COLLECTIONS} fit: ` +
-				'open-source RxDB opens 13 at once, and the local and cloud data sets each open all of them.'
-		);
-	}
 	const roles = config.roles ?? false;
 	const supabase = createSupabaseApi(
 		config.env,
@@ -179,8 +172,10 @@ export function createSyncedStore<D extends DocMap<D>, C extends CollectionName<
 		if (started) return started;
 		started = (async () => {
 			startErrorReporting();
-			setStorageFactory(config.storage);
 			const db = await openDatabase<D>(`${config.appKey}_local`, config, { storage: config.storage });
+			if (config.removeRxdbData ?? true) {
+				void removeRxdbData(config.appKey).catch((err) => console.warn('Removing the old RxDB data failed', err));
+			}
 			const local = createDataSet('local', db, config);
 			await options.beforeReady?.(local).catch((err) => console.error('Startup hook failed', err));
 			app.local = local;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Badge, Button, IconButton } from '@wells-nelson/displays';
-	import type { DataSet, Location } from '@wells-nelson/data-storage';
+	import type { DataSet, LocalCollection, Location, Selector } from '@wells-nelson/data-storage';
 	import { generateMigration, tablesFromSchemas } from '@wells-nelson/data-storage/sql';
 	import { Checkbox, NameModal, Overlay, Toggle } from '@wells-nelson/interactions';
 	import { AccountPanel } from '@wells-nelson/interactions/account';
@@ -24,14 +24,19 @@
 
 	onMount(() => void store.init());
 
-	// ------------------------------------------------ live rows (RxDB queries)
+	// ------------------------------------------------ live rows (straight from the device database)
 	let localProjects = $state<ProjectDoc[]>([]);
 	let cloudProjects = $state<ProjectDoc[]>([]);
 
+	/** The rows matching `selector` now and after every change. Returns the unsubscribe. */
+	function watch<T extends { id: string }>(coll: LocalCollection<T>, selector: Selector<T>, set: (rows: T[]) => void) {
+		set(coll.find(selector));
+		return coll.subscribe(() => set(coll.find(selector)));
+	}
+
 	function watchProjects(ds: DataSet<Docs> | null, set: (rows: ProjectDoc[]) => void) {
 		if (!ds) return set([]);
-		const sub = ds.db.collections.projects.find().$.subscribe((docs) => set(docs.map((d) => d.toMutableJSON())));
-		return () => sub.unsubscribe();
+		return watch(ds.db.collections.projects, {}, set);
 	}
 	$effect(() => watchProjects(app.local, (rows) => (localProjects = rows)));
 	$effect(() => watchProjects(app.cloud, (rows) => (cloudProjects = rows)));
@@ -52,12 +57,12 @@
 		if (!entry) return;
 		const ds = app.dataSet(entry.location);
 		const selector = { project_id: entry.container.id };
-		const subs = [
-			ds.db.collections.tasks.find({ selector }).$.subscribe((d) => (tasks = d.map((x) => x.toMutableJSON()))),
-			ds.db.collections.task_links.find({ selector }).$.subscribe((d) => (links = d.map((x) => x.toMutableJSON()))),
-			ds.db.collections.notes.find({ selector }).$.subscribe((d) => (notes = d.map((x) => x.toMutableJSON())))
+		const stops = [
+			watch(ds.db.collections.tasks, selector, (rows) => (tasks = rows)),
+			watch(ds.db.collections.task_links, selector, (rows) => (links = rows)),
+			watch(ds.db.collections.notes, selector, (rows) => (notes = rows))
 		];
-		return () => subs.forEach((s) => s.unsubscribe());
+		return () => stops.forEach((stop) => stop());
 	});
 
 	const short = (id: string) => id.slice(0, 8);
@@ -147,7 +152,7 @@
 	let sqlRoles = $state(true);
 	const sql = $derived(
 		generateMigration({
-			title: 'Sandbox projects: schema for RxDB <-> Supabase replication.',
+			title: 'Sandbox projects: schema for device <-> Supabase replication.',
 			container: 'projects',
 			containerField: 'project_id',
 			noun: 'project',
@@ -157,7 +162,10 @@
 	);
 </script>
 
-<Panel title="Store" note="createSyncedStore with Dexie (IndexedDB) in this browser. Data survives reloads.">
+<Panel
+	title="Store"
+	note="createSyncedStore on the device database (IndexedDB) in this browser. Data survives reloads."
+>
 	<p>
 		{#if app.fatal}
 			<span class="error">Couldn't open the database: {app.fatal}</span>

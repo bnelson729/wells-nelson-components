@@ -4,7 +4,7 @@ import { collections, schemas } from './fixture.js';
 
 /** Roles variant: projects with viewer / editor / owner members. */
 const projectsConfig: MigrationConfig = {
-	title: 'Demo projects: schema for RxDB <-> Supabase replication.',
+	title: 'Demo projects: schema for device <-> Supabase replication.',
 	container: 'projects',
 	containerField: 'project_id',
 	noun: 'project',
@@ -36,7 +36,7 @@ const projectsConfig: MigrationConfig = {
 
 /** Flat-sharing variant: every member can do everything; custom RPC name. */
 const listsConfig: MigrationConfig = {
-	title: 'Demo lists: schema for RxDB <-> Supabase replication.',
+	title: 'Demo lists: schema for device <-> Supabase replication.',
 	container: 'lists',
 	containerField: 'list_id',
 	noun: 'list',
@@ -58,7 +58,7 @@ const listsConfig: MigrationConfig = {
 describe('generateMigration', () => {
 	it('builds the roles variant', () => {
 		const sql = generateMigration(projectsConfig);
-		expect(sql.startsWith('-- Demo projects: schema for RxDB <-> Supabase replication.\n')).toBe(true);
+		expect(sql.startsWith('-- Demo projects: schema for device <-> Supabase replication.\n')).toBe(true);
 		expect(sql).toContain("create type public.project_role as enum ('viewer', 'editor', 'owner');");
 		expect(sql).toContain('create table public.project_members (');
 		expect(sql).toContain("p_min_role public.project_role default 'viewer'");
@@ -158,7 +158,7 @@ describe('generateMigration', () => {
 });
 
 describe('tablesFromSchemas', () => {
-	it('maps RxDB types to columns, refs without defaults', () => {
+	it('maps field types to columns, refs without defaults', () => {
 		const tables = tablesFromSchemas(collections, schemas as never, {
 			containerField: 'project_id',
 			refs: { task_links: ['from_id', 'to_id'] },

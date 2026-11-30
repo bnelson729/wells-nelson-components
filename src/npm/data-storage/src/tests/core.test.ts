@@ -1,6 +1,6 @@
 /**
- * The `/core` subpath stays free of the sync stack, so a site that imports only it can leave RxDB,
- * TanStack DB and rxjs uninstalled (they're optional peers).
+ * The `/core` subpath stays free of the sync stack, so a site that imports only it can leave TanStack
+ * DB uninstalled (an optional peer). And nothing imports RxDB any more.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -24,6 +24,16 @@ describe('@wells-nelson/data-storage/core', () => {
 	it('imports nothing from the sync stack', () => {
 		const deps = [...imports(join(lib, 'core.ts'))].filter((d) => !d.startsWith('/'));
 		expect(deps.filter((d) => /rxdb|@tanstack|rxjs|supabase/.test(d))).toEqual([]);
+	});
+
+	it('leaves RxDB, Dexie and rxjs out of every entry point', () => {
+		for (const entry of ['index.ts', 'local-db/index.ts', 'sql.ts']) {
+			const deps = [...imports(join(lib, entry))].filter((d) => !d.startsWith('/'));
+			expect(
+				deps.filter((d) => /rxdb|rxjs|dexie/.test(d)),
+				entry
+			).toEqual([]);
+		}
 	});
 
 	it('exports what a site without synced storage uses', async () => {

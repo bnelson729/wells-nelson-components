@@ -1,8 +1,7 @@
 import { createSyncedStore, envConfig, field, flatSchema } from '@wells-nelson/data-storage';
-import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie';
 
 /**
- * A small project tracker on the real storage layer (IndexedDB via Dexie). Local-only unless
+ * A small project tracker on the real storage layer (IndexedDB). Local-only unless
  * VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are set in src/sandbox/.env.local and the
  * migration shown on the page has been applied to that Supabase project.
  */
@@ -78,7 +77,6 @@ export const store = createSyncedStore<Docs, 'projects'>({
 	appKey: 'sandbox',
 	nouns: { singular: 'project', plural: 'projects' },
 	env: envConfig(import.meta.env),
-	storage: getRxStorageDexie,
 	roles: true,
 	collections,
 	schemas,

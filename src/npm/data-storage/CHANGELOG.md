@@ -3,8 +3,21 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (major)
 
+- **Breaking:** rows are kept by the package's own device database (`@wells-nelson/data-storage/local-db`:
+  IndexedDB, shared between tabs, schema versions, Supabase replication with last-write-wins, a TanStack DB
+  adapter) instead of RxDB. `rxdb`, `rxjs` and `@tanstack/rxdb-db-collection` are no longer peers, and the store's
+  `storage` option is optional (IndexedDB in the browser, memory elsewhere). Data on devices isn't carried over:
+  the app's RxDB databases are deleted on start and cloud data is pulled again from Supabase. The Supabase tables
+  don't change. **Apps:** remove `storage: getRxStorageDexie`, the three packages and the `rxdb` override; tests
+  drop `getRxStorageMemory`. See the README's "Upgrading from 1.x".
+- **Breaking:** `ops.rx` is renamed `ops.collection`; `MAX_COLLECTIONS` (and its limit), `migrationStrategies`,
+  `lastWriteWins`, `docsEqual`, `setStorageFactory` and `replicationClient` are removed. Replication errors are
+  `ReplicationError`s (`direction`, `code`), which `isRejection` and `errorMessage` read.
+- The generated SQL's header comment and `schemaMismatches`' messages say "the store" instead of RxDB (nothing
+  else in the SQL changes).
+- A row the server refuses no longer holds back the other rows of its collection; it's retried with the next sync.
 - New `@wells-nelson/data-storage/core`: error reporting, `envConfig` and `Persisted` without the sync stack.
   `rxdb`, `rxjs`, `@tanstack/db` and `@tanstack/rxdb-db-collection` are optional peers: a site that only imports
   `/core` can uninstall them. **Sites:** a site without synced storage switches its imports to `/core`.
