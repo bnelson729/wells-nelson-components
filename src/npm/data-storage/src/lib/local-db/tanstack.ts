@@ -76,9 +76,13 @@ export function localDbCollectionOptions<T extends { id: string }>(
 			await local.bulkUpsert(transaction.mutations.map((m) => m.modified as T));
 		},
 		onUpdate: async ({ transaction }) => {
-			const rows = transaction.mutations.filter((m) => m.type === 'update').map((m) => m.modified as T);
-			// A row removed meanwhile (e.g. by a sync) stays removed.
-			await local.bulkUpsert(rows.filter((r) => local.get(r.id)));
+			// Only the changed fields, applied to the row as stored: fields another tab or a sync
+			// changed meanwhile are kept, and a row removed meanwhile stays removed.
+			await local.bulkPatch(
+				transaction.mutations
+					.filter((m) => m.type === 'update')
+					.map((m) => ({ id: String(m.key), fields: m.changes as Partial<T> }))
+			);
 		},
 		onDelete: async ({ transaction }) => {
 			const ids = transaction.mutations.filter((m) => m.type === 'delete').map((m) => String(m.key));

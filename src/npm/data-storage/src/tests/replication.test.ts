@@ -305,6 +305,48 @@ describe('SupabaseReplication', () => {
 		expect(tasks.hasPending).toBe(false);
 	});
 
+	it("pushes a change made in another tab while this tab's push of the row was under way", async () => {
+		const server = new FakeServer();
+		const storage = memoryBackend();
+		const tab = async () => {
+			const db = await openLocalDatabase<{ tasks: TaskDoc }>({
+				name: 'two-tabs',
+				collections: ['tasks'],
+				schemas: { tasks: schemas.tasks },
+				storage,
+				replicated: true,
+				multiTab: true
+			});
+			opened.push(db);
+			return db.collections.tasks;
+		};
+		const a = await tab();
+		const b = await tab();
+		// Tab A replicates; its push of t1 waits until tab B has changed the row.
+		let release = () => {};
+		const gate = new Promise<void>((r) => (release = r));
+		const rep = new SupabaseReplication<TaskDoc>({
+			client: fakeClient(server),
+			collection: a,
+			retryMs: 50,
+			beforePush: async (doc) => {
+				await gate;
+				return doc;
+			}
+		});
+		replications.push(rep);
+		rep.start();
+
+		await a.upsert(task('t1', { title: 'one' }));
+		await eventually(() => b.get('t1'));
+		await b.patch('t1', { title: 'two', updated_at: 2 });
+		release();
+		await eventually(() => server.table('tasks').get('t1')?.title === 'two');
+		await rep.awaitInSync();
+		expect(a.hasPending).toBe(false);
+		await eventually(() => !b.hasPending);
+	});
+
 	it('pulls in batches and resumes from its checkpoint', async () => {
 		const server = new FakeServer();
 		for (let i = 0; i < 450; i++) server.write('tasks', task(`t${String(i).padStart(3, '0')}`));
