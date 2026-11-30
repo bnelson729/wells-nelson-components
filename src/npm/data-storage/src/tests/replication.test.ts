@@ -72,11 +72,17 @@ class Query implements PromiseLike<Result> {
 		this.#filters.push((r) => String(r[col]) === String(value));
 		return this;
 	}
-	/** Only replication's checkpoint filter: "m".gt.X,and("m".eq.X,"id".gt.Y). */
+	/**
+	 * Only replication's checkpoint filter, with PostgREST's quoting:
+	 * "m".gt."X",and("m".eq."X","id".gt."Y").
+	 */
 	or(expr: string) {
-		const m = /^"(\w+)"\.gt\.(.+?),and\("\w+"\.eq\.(.+?),"(\w+)"\.gt\.(.+)\)$/.exec(expr);
+		const value = String.raw`"((?:[^"\\]|\\.)*)"`;
+		const re = new RegExp(String.raw`^"(\w+)"\.gt\.${value},and\("\w+"\.eq\.${value},"(\w+)"\.gt\.${value}\)$`);
+		const m = re.exec(expr);
 		if (!m) throw new Error(`Fake server: unsupported or(${expr})`);
-		const [, mod, after, same, pk, id] = m;
+		const unquote = (v: string) => v.replace(/\\(.)/g, '$1');
+		const [mod, after, same, pk, id] = [m[1], unquote(m[2]), unquote(m[3]), m[4], unquote(m[5])];
 		this.#filters.push((r) => String(r[mod]) > after || (String(r[mod]) === same && String(r[pk]) > id));
 		return this;
 	}
@@ -362,6 +368,70 @@ describe('SupabaseReplication', () => {
 		await again.awaitInSync();
 		expect(tasks.get('t999')?.title).toBe('Later');
 	});
+
+	it('quotes checkpoint ids, so commas, parentheses and quotes in ids are pulled once each', async () => {
+		const server = new FakeServer();
+		const ids = ['a,b', 'c)d', 'e"f', 'g\\h', 'plain'];
+		for (const id of ids) server.write('tasks', task(id));
+		const { tasks } = await taskDevice(server);
+		const one = new SupabaseReplication<TaskDoc>({
+			client: fakeClient(server),
+			collection: tasks,
+			live: false,
+			pullBatchSize: 1
+		});
+		replications.push(one);
+		one.start();
+		await one.awaitInSync();
+		expect(
+			tasks
+				.find()
+				.map((t) => t.id)
+				.sort()
+		).toEqual([...ids].sort());
+	});
+
+	it('sends a row removed before it was ever pushed as a removal, then forgets it', async () => {
+		const server = new FakeServer();
+		server.offline = true;
+		const { tasks, rep } = await taskDevice(server);
+		await tasks.upsert(task('t1'));
+		await tasks.remove('t1', { updated_at: 2 });
+		server.offline = false;
+		rep.reSync();
+		await rep.awaitInSync();
+		expect(server.table('tasks').get('t1')).toMatchObject({ _deleted: true, updated_at: 2 });
+		expect(tasks.record('t1')).toBeUndefined();
+	});
+
+	it('pushes a row again as new when the server no longer has it', async () => {
+		const server = new FakeServer();
+		const { tasks, rep } = await taskDevice(server);
+		await tasks.upsert(task('t1'));
+		await rep.awaitInSync();
+		server.table('tasks').delete('t1');
+		await tasks.patch('t1', { title: 'Back', updated_at: 2 });
+		await rep.awaitInSync();
+		expect(server.table('tasks').get('t1')).toMatchObject({ title: 'Back', _deleted: false });
+	});
+
+	it('stops for good when cancelled: waiters are released and nothing more is reported', async () => {
+		const server = new FakeServer();
+		server.offline = true;
+		const { tasks, rep, errors } = await taskDevice(server);
+		await tasks.upsert(task('t1'));
+		await eventually(() => errors.length > 0);
+		const waiting = rep.awaitInSync();
+		await rep.cancel();
+		await waiting;
+		const seen = errors.length;
+		server.offline = false;
+		await new Promise((r) => setTimeout(r, 200)); // several retry periods
+		expect(errors.length).toBe(seen);
+		expect(server.table('tasks').size).toBe(0);
+		// The change is still stored, for the next replication to push.
+		expect(tasks.hasPending).toBe(true);
+	});
 });
 
 // ------------------------------------------------------------------ the store's cloud sync
@@ -418,6 +488,25 @@ describe('cloud sync against a Supabase-like server', () => {
 		await projects.remove('p1', { updated_at: 4 });
 		await eventually(() => server.table('projects').get('p1')?._deleted === true);
 	}, 20_000);
+
+	it('never pushes the removal of a container that was only removed from this device', async () => {
+		const server = new FakeServer();
+		const { app, cloud } = await device(server);
+		const ds = app.cloud!;
+		await ds.db.collections.projects.upsert({ id: 'p1', name: 'Shared', created_at: 1, updated_at: 1 });
+		await ds.db.collections.tasks.upsert(task('t1'));
+		await eventually(() => server.table('tasks').has('t1') && server.table('projects').has('p1'));
+
+		// What leaving a shared container does: block it, then remove its rows here.
+		cloud.block('p1');
+		await ds.db.collections.tasks.remove('t1', { updated_at: 5 });
+		await ds.db.collections.projects.remove('p1', { updated_at: 5 });
+		await cloud.forceResync();
+		await eventually(() => !ds.db.collections.tasks.hasPending && !ds.db.collections.projects.hasPending);
+		expect(server.table('projects').get('p1')?._deleted).toBe(false);
+		expect(server.table('tasks').get('t1')?._deleted).toBe(false);
+		expect(ds.db.collections.tasks.get('t1')).toBeUndefined();
+	});
 
 	it('shows a refused write until dismissed', async () => {
 		const server = new FakeServer();

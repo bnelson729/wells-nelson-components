@@ -68,6 +68,9 @@ function toRemote(row: Record<string, unknown>): RemoteRow {
 
 type Checkpoint = { id: string; modified: string };
 
+/** A value in a PostgREST logical filter: double-quoted, with `\` and `"` escaped. */
+const quote = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
 /**
  * Keeps one collection of a replicated `LocalDatabase` and one Supabase table in step, with the
  * tables `generateMigration` creates (`_deleted` soft deletes; `_modified`, set by a trigger, as
@@ -214,12 +217,15 @@ export class SupabaseReplication<T extends { id: string }> {
 					await this.#pull();
 				}
 				const errors = await this.#push();
+				// Stopped meanwhile (e.g. signed out and the database closed): nothing to report or retry.
+				if (this.#cancelled) return;
 				if (errors.length) {
 					for (const err of errors) this.#o.onError?.(err);
 					this.#retryLater();
 					return;
 				}
 			} catch (err) {
+				if (this.#cancelled) return;
 				this.#wantPull = true;
 				this.#o.onError?.(err instanceof ReplicationError ? err : new ReplicationError('pull', this.table, err));
 				this.#retryLater();
@@ -229,6 +235,7 @@ export class SupabaseReplication<T extends { id: string }> {
 	}
 
 	#retryLater() {
+		if (this.#cancelled) return;
 		this.#failed = true;
 		clearTimeout(this.#retryTimer);
 		this.#retryTimer = setTimeout(() => {
@@ -248,8 +255,11 @@ export class SupabaseReplication<T extends { id: string }> {
 			let query = this.#o.client.from(this.table).select('*');
 			if (checkpoint) {
 				const { modified, id } = checkpoint;
-				// modified > :m OR (modified = :m AND id > :id)
-				query = query.or(`"${MODIFIED}".gt.${modified},and("${MODIFIED}".eq.${modified},"id".gt.${id})`);
+				// modified > :m OR (modified = :m AND id > :id). Values are quoted, so an id with a comma
+				// or a parenthesis can't break PostgREST's filter syntax.
+				query = query.or(
+					`"${MODIFIED}".gt.${quote(modified)},and("${MODIFIED}".eq.${quote(modified)},"id".gt.${quote(id)})`
+				);
 			}
 			const { data, error } = await query
 				.order(MODIFIED, { ascending: true })

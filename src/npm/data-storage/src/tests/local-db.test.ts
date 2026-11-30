@@ -283,6 +283,30 @@ describe('indexedDbBackend', () => {
 		expect(await idb.databases()).toEqual([]);
 	});
 
+	it('lets an open tab carry on after a newer app version adds a collection', async () => {
+		const idb = new IDBFactory();
+		const storage = indexedDbBackend({ indexedDB: idb });
+		const old = await open({ storage, name: 'upgrade' });
+		await old.collections.items.upsert(item('a'));
+
+		// A newer version opens in another tab: the old tab lets go instead of blocking the upgrade.
+		const next = await openLocalDatabase<{ items: Item; lists: { id: string; updated_at: number } }>({
+			name: 'upgrade',
+			collections: ['items', 'lists'],
+			schemas: { items, lists: flatSchema({ id: field.id, updated_at: field.number }) },
+			storage,
+			multiTab: false
+		});
+		opened.push(next);
+		await next.collections.lists.upsert({ id: 'l1', updated_at: 1 });
+
+		// The old tab reconnects on its next write, and both see the same rows.
+		await old.collections.items.upsert(item('b'));
+		await next.close();
+		const again = await open({ storage, name: 'upgrade' });
+		expect(again.collections.items.find().map((r) => r.id)).toEqual(['a', 'b']);
+	});
+
 	it("removes RxDB's databases for the app, and only those", async () => {
 		const idb = new IDBFactory();
 		const names = [
