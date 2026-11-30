@@ -76,7 +76,7 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 	 * `rev` (read in the write's own transaction), so two versions of a row never share a `rev`,
 	 * even when they were written by different tabs.
 	 */
-	seq = 0;
+	#seq = 0;
 
 	/** Use `openLocalDatabase`. */
 	constructor(
@@ -94,10 +94,12 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 		const colls: Record<string, LocalCollection<any>> = {};
 		for (const n of options.collections) {
 			const rows = records.get(n) ?? [];
-			for (const r of rows) this.seq = Math.max(this.seq, r.rev);
+			for (const r of rows) this.noteRev(r.rev);
 			colls[n] = new LocalCollection(this, n, options.schemas[n], rows);
 		}
 		this.collections = colls as LocalDatabase<D>['collections'];
+		// Deleted from elsewhere (another tab signed out): stop, and let replication stop with it.
+		conn.onRemoved(() => this.#shutDown());
 		if ((options.multiTab ?? true) && typeof BroadcastChannel !== 'undefined') {
 			this.#channel = new BroadcastChannel(`wn-db:${this.name}`);
 			(this.#channel as unknown as { unref?: () => void }).unref?.();
@@ -113,7 +115,15 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 		return this.#closed;
 	}
 
-	/** Run `fn` after every write queued before it (and before every write queued after it). */
+	/** Highest `rev` given out or seen so far. */
+	get seq() {
+		return this.#seq;
+	}
+
+	/**
+	 * Run `fn` after every write queued before it (and before every write queued after it).
+	 * @internal Used by the collections and replication; apps write through the collections.
+	 */
 	serial<T>(fn: () => Promise<T>): Promise<T> {
 		const next = this.#queue.then(() => {
 			if (this.#closed) throw new Error(`The database ${this.name} is closed.`);
@@ -123,23 +133,43 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 		return next;
 	}
 
-	/** Read rows of `collection` and write what `fn` returns, in one transaction. Call inside `serial`. */
+	/**
+	 * Read rows of `collection` and write what `fn` returns, in one transaction. Call inside `serial`.
+	 * @internal
+	 */
 	async update(collection: string, ids: string[], fn: UpdateFn) {
 		await this.#conn.update(collection, ids, fn);
 	}
 
-	/** The `rev` for a new version of `prev` (as stored). */
+	/**
+	 * The `rev` for a new version of `prev` (as stored).
+	 * @internal
+	 */
 	nextRev(prev: StoredRecord | undefined) {
-		this.seq = Math.max(this.seq, prev?.rev ?? 0) + 1;
-		return this.seq;
+		this.#seq = Math.max(this.#seq, prev?.rev ?? 0) + 1;
+		return this.#seq;
 	}
 
-	/** Tell other tabs which rows changed. */
+	/**
+	 * A stored row has this `rev`: later writes go above it.
+	 * @internal
+	 */
+	noteRev(rev: number) {
+		this.#seq = Math.max(this.#seq, rev);
+	}
+
+	/**
+	 * Tell other tabs which rows changed.
+	 * @internal
+	 */
 	announce(collection: string, ids: string[]) {
 		if (ids.length) this.#channel?.postMessage({ collection, ids });
 	}
 
-	/** Read rows straight from storage (another tab may have written them). */
+	/**
+	 * Read rows straight from storage (another tab may have written them).
+	 * @internal
+	 */
 	async read(collection: string, ids: string[]) {
 		return (await this.#conn.get(collection, ids)) as (StoredRecord | undefined)[];
 	}
@@ -165,6 +195,11 @@ export class LocalDatabase<D extends { [K in keyof D]: { id: string } } = Record
 	async close() {
 		if (this.#closed) return;
 		await this.#queue;
+		this.#shutDown();
+	}
+
+	#shutDown() {
+		if (this.#closed) return;
 		this.#closed = true;
 		this.#channel?.close();
 		this.#channel = null;
@@ -208,6 +243,18 @@ export async function openLocalDatabase<D extends { [K in keyof D]: { id: string
 			}
 			if (rows.length && (saved ?? 0) < version) {
 				rows = rows.map((r) => ({ ...r, doc: migrateDoc(schema, r.doc) }));
+				// Every migrated row must fit the new schema now, not fail on its next edit or read.
+				for (const r of rows) {
+					try {
+						normalizeDoc(name, schema, r.doc);
+					} catch (err) {
+						throw new Error(
+							`${name}: rows saved before schema ${version} don't fit it (${(err as Error).message}). ` +
+								'A field added to rows already on devices needs a default: declare it with field.added(spec, default).',
+							{ cause: err }
+						);
+					}
+				}
 				ops.push({ store: name, put: rows });
 			}
 			if (saved !== version) {
@@ -387,8 +434,12 @@ export class LocalCollection<T extends { id: string }> {
 	}
 
 	// ------------------------------------------------------------ replication
+	//
+	// For `SupabaseReplication` only: an app calling these can lose or resend changes.
 
-	/** Rows with a change the server hasn't accepted yet, oldest change first. */
+	/** Rows with a change the server hasn't accepted yet, oldest change first.
+	 * @internal
+	 */
 	pending(limit = Infinity, skip: ReadonlySet<string> = new Set()): StoredRecord[] {
 		const out: StoredRecord[] = [];
 		for (const r of this.#rows.values()) if (r.dirty && !skip.has(r.id)) out.push({ ...r, doc: clone(r.doc) });
@@ -401,7 +452,9 @@ export class LocalCollection<T extends { id: string }> {
 		return false;
 	}
 
-	/** The stored record (with replication state), for replication. */
+	/** The stored record (with replication state), for replication.
+	 * @internal
+	 */
 	record(id: string): StoredRecord | undefined {
 		const r = this.#rows.get(id);
 		return r && { ...r, doc: clone(r.doc) };
@@ -412,6 +465,7 @@ export class LocalCollection<T extends { id: string }> {
 	 * didn't say). A row changed again since (here or in another tab) stays pending; a pushed
 	 * removal is forgotten. `skipped`: never sent, on purpose (e.g. a container being removed
 	 * from this device).
+	 * @internal
 	 */
 	markPushed(id: string, rev: number, modified: string | null, skipped = false): Promise<void> {
 		return this.#write([id], (current) => {
@@ -419,12 +473,16 @@ export class LocalCollection<T extends { id: string }> {
 			if (!prev) return {};
 			const master = skipped ? prev.master : modified;
 			if (prev.rev !== rev) return master !== prev.master ? { put: [{ ...prev, master }] } : {};
-			if (prev.deleted) return { purge: [id] };
+			// A pushed removal is done with. One never sent (removed only from this device) stays as a
+			// marker, so re-reading the unchanged server row doesn't bring it back.
+			if (prev.deleted && !skipped) return { purge: [id] };
 			return { put: [{ ...prev, dirty: false, master }] };
 		});
 	}
 
-	/** The server doesn't have the row (any more): push it as new. */
+	/** The server doesn't have the row (any more): push it as new.
+	 * @internal
+	 */
 	resetMaster(id: string): Promise<void> {
 		return this.#write([id], (current) => {
 			const prev = current.get(id);
@@ -437,6 +495,7 @@ export class LocalCollection<T extends { id: string }> {
 	 * `updated_at` (last write wins; ties go to the server). A kept local change will be pushed
 	 * on top of this server version. Rows the schema doesn't accept are skipped. Returns, per id,
 	 * whether the local change was kept.
+	 * @internal
 	 */
 	async applyRemote(rows: RemoteRow[]): Promise<Map<string, 'kept-local' | 'took-remote'>> {
 		const valid: { doc: Record<string, unknown>; row: RemoteRow }[] = [];
@@ -469,7 +528,9 @@ export class LocalCollection<T extends { id: string }> {
 						if (prev) purge.add(id);
 						continue;
 					}
-					if (prev && !prev.deleted && !prev.dirty && prev.master === row.modified && sameDoc(prev.doc, doc)) continue;
+					// The server's row hasn't changed since we last synced it (pulls re-read recent rows):
+					// keep ours, including a removal made only on this device.
+					if (prev && !prev.dirty && prev.master === row.modified && (prev.deleted || sameDoc(prev.doc, doc))) continue;
 					purge.delete(id);
 					put.set(id, { id, doc, deleted: false, rev: this.db.nextRev(prev), dirty: false, master: row.modified });
 				}
@@ -481,7 +542,9 @@ export class LocalCollection<T extends { id: string }> {
 
 	// ------------------------------------------------------------ internals
 
-	/** Another tab wrote these rows: read them again and tell subscribers what changed. */
+	/** Another tab wrote these rows: read them again and tell subscribers what changed.
+	 * @internal
+	 */
 	async reload(ids: string[]) {
 		const stored = await this.db.read(this.name, ids);
 		const next = new Map<string, StoredRecord | undefined>();
@@ -526,7 +589,7 @@ export class LocalCollection<T extends { id: string }> {
 			const prev = this.#rows.get(id);
 			if (r) {
 				this.#rows.set(id, r);
-				this.db.seq = Math.max(this.db.seq, r.rev);
+				this.db.noteRev(r.rev);
 			} else this.#rows.delete(id);
 			const wasVisible = prev && !prev.deleted;
 			const isVisible = r && !r.deleted;

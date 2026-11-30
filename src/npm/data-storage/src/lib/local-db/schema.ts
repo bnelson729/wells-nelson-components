@@ -1,7 +1,7 @@
 /** A field of a flat document: a string, a number or a boolean. */
 export type FieldSpec = {
 	type: 'string' | 'number' | 'boolean';
-	/** Kept for older schemas; not enforced. */
+	/** Longest string allowed (`field.id` sets 100); a longer value throws `InvalidDocError`. */
 	maxLength?: number;
 	/** The value rows saved before this field existed get (see `field.added`). */
 	default?: string | number | boolean;
@@ -36,9 +36,20 @@ export class InvalidDocError extends Error {
 const typeOf = (spec: FieldSpec) =>
 	spec.type === 'number' ? 'number' : spec.type === 'boolean' ? 'boolean' : 'string';
 
+const warned = new Set<string>();
+
+/** Once per collection and field: a field the schema doesn't have is dropped, usually a typo or a missing schema field. */
+function warnUnknownField(collection: string, key: string) {
+	const id = `${collection}.${key}`;
+	if (warned.has(id)) return;
+	warned.add(id);
+	console.warn(`${id} isn't in the schema, so it isn't stored. Add it to the schema, or check its spelling.`);
+}
+
 /**
- * The row as the schema stores it: only the schema's fields, each of its type, missing ones
- * filled with their `field.added` default. Throws `InvalidDocError` for anything else.
+ * The row as the schema stores it: only the schema's fields, each of its type (strings no longer
+ * than their `maxLength`), missing ones filled with their `field.added` default. Throws
+ * `InvalidDocError` for anything else. Fields the schema doesn't have are dropped, with a warning.
  */
 export function normalizeDoc(collection: string, schema: CollectionSchema, doc: object): Record<string, unknown> {
 	const row = doc as Record<string, unknown>;
@@ -54,7 +65,13 @@ export function normalizeDoc(collection: string, schema: CollectionSchema, doc: 
 		if (type === 'number' && !Number.isFinite(value)) {
 			throw new InvalidDocError(collection, row.id, key, 'should be a finite number');
 		}
+		if (type === 'string' && spec.maxLength !== undefined && (value as string).length > spec.maxLength) {
+			throw new InvalidDocError(collection, row.id, key, `is longer than ${spec.maxLength} characters`);
+		}
 		out[key] = value;
+	}
+	for (const key of Object.keys(row)) {
+		if (!(key in schema.properties) && row[key] !== undefined) warnUnknownField(collection, key);
 	}
 	if (typeof out.id !== 'string' || out.id === '') throw new InvalidDocError(collection, row.id, 'id', 'is missing');
 	return out;

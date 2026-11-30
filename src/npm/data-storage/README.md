@@ -118,21 +118,33 @@ and rejections. `setErrorReporter` swaps in another destination (e.g. Sentry). T
   per collection) in the browser, `memoryBackend()` anywhere else. Every row is also held in memory, so reads
   (`get`, `getMany`, `find` with equality or `{ $in: [...] }`, `count`) never wait; writes (`bulkUpsert`, `patch`,
   `bulkPatch`, `bulkRemove`) are stored first, in one transaction each and in order, then visible.
-- **Schemas.** Rows keep only their schema's fields, each of its type (a wrong or missing value throws
-  `InvalidDocError` and writes nothing of the batch). A schema whose version went up migrates saved rows on open;
-  rows saved by a newer version refuse to open ("Reload to update the app").
+- **Schemas.** Rows keep only their schema's fields, each of its type and strings within their `maxLength` (a
+  wrong, missing or too long value throws `InvalidDocError` and writes nothing of the batch). A field the schema
+  doesn't have is dropped, with a console warning once per field. A schema whose version went up migrates saved
+  rows on open, and refuses to open if a migrated row still doesn't fit (a new field without `field.added`'s
+  default); rows saved by a newer version refuse to open ("Reload to update the app").
 - **Tabs.** Tabs with the same database tell each other about their writes (`BroadcastChannel`); a tab still on
   an older app version lets go of the database when a newer one adds a collection. Each write reads the rows it
   changes from storage in its own transaction, so a `patch` keeps fields another tab changed a moment earlier, and
-  a change made in one tab is never taken as pushed by another tab's push of an older version.
+  a change made in one tab is never taken as pushed by another tab's push of an older version. When another tab
+  deletes the database (signing out), this one closes (`onClose` listeners run, replication stops) instead of
+  creating it again.
 - **Changes.** `collection.subscribe((changes) => …)` hears every change, here or in another tab or from the
   server. `localDbCollectionOptions({ collection })` is the TanStack DB collection on top (what data sets use).
 - **Supabase.** `new SupabaseReplication({ client, collection, schema })` per collection: pulls everything
   modified since its checkpoint (`_modified`, `id`), on start, on `reSync()` and when realtime reports a change;
   pushes each changed row as an insert, or as an update that only applies while the server still holds the version
   it was made on. Otherwise last write wins (newer `updated_at`, ties to the server) and the change is pushed again
-  on top or dropped. A refused row (`ReplicationError`, with Postgres's `code`) is retried after `retryMs` without
-  holding back the others. It uses the tables `generateMigration` has always created, so no migration is needed.
+  on top or dropped. Each pull also re-reads the last `pullOverlapMs` (60 s) before its checkpoint, so a row whose
+  transaction committed late isn't skipped. Errors are `ReplicationError`s (with Postgres's `code`). A failed
+  connection is retried after `retryMs`, twice as long after each failure in a row, up to `maxRetryMs` (5 min). A row
+  the server refuses (`isRefusal(code)`: row level security, a trigger, a constraint; also an update that row level
+  security silently filters out) doesn't hold back the others and isn't sent again until it changes or `reSync()`
+  is called; `refusedDocs()` lists those rows, and `CloudSync` keeps their containers marked unsynced. It uses the
+  tables `generateMigration` has always created, so no migration is needed.
+- **Internals.** Methods marked `@internal` (`serial`, `update`, `nextRev`, `noteRev`, `announce`, `read`, and the
+  collections' `pending`, `record`, `markPushed`, `resetMaster`, `applyRemote`, `reload`) are for the package's
+  own replication: calling them from an app can lose or resend changes, and they may change in any release.
 
 ## Upgrading from 1.x (RxDB)
 

@@ -5,7 +5,7 @@ import { openDatabase, type Database } from './database.js';
 import { createDataSet, disposeDataSet } from './dataset.js';
 import { reportError } from './errors.js';
 import type { StorageBackend } from './local-db/backend.js';
-import { SupabaseReplication, type ReplicationClient } from './local-db/replication.js';
+import { isRefusal, SupabaseReplication, type ReplicationClient } from './local-db/replication.js';
 import { Persisted } from './persisted.svelte.js';
 import { schemaNotExposed, type SupabaseApi } from './supabase.js';
 import { containerIdOf, type DocMap, type Role, type StoreSchema } from './types.js';
@@ -36,9 +36,8 @@ const CONTAINER_WAIT_MS = 20_000;
 export function isRejection(err: unknown): boolean {
 	const e = err as { direction?: string; code?: string };
 	if (e?.direction !== 'push') return false;
-	const code = e.code;
 	// 42501: RLS violation; P0001: raised by a trigger (e.g. last owner); 23xxx: constraint violations.
-	return !!code && (code === '42501' || code === 'P0001' || code.startsWith('23'));
+	return isRefusal(e.code);
 }
 
 /**
@@ -433,8 +432,14 @@ export class CloudSync<D extends DocMap<D>> {
 				const version = this.#writeVersion;
 				await Promise.all(reps.map((r) => r.awaitInSync()));
 				if (reps !== this.#replications) return;
+				// A container with a row the server refused still has changes that didn't reach it.
+				const refused = new Set(
+					reps.flatMap((r, i) =>
+						r.refusedDocs().map((doc) => containerIdOf(this.#schema, this.#schema.collections[i], doc))
+					)
+				);
 				this.#update((s) => {
-					for (const [id, v] of Object.entries(s.pending)) if (v <= version) delete s.pending[id];
+					for (const [id, v] of Object.entries(s.pending)) if (v <= version && !refused.has(id)) delete s.pending[id];
 					s.lastSync = Date.now();
 				});
 				this.error = null;
