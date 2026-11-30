@@ -1,5 +1,5 @@
-import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { envConfig } from '../lib/env.js';
+import { memoryBackend } from '../lib/local-db/backend.js';
 import { field, flatSchema } from '../lib/schema.js';
 import { createSyncedStore } from '../lib/store.js';
 
@@ -77,7 +77,7 @@ export function makeStore() {
 		appKey: `t${++n}x${Math.random().toString(36).slice(2, 8)}`,
 		nouns: { singular: 'project', plural: 'projects' },
 		env: envConfig({}),
-		storage: getRxStorageMemory,
+		storage: memoryBackend(),
 		roles: true,
 		collections,
 		schemas,
@@ -100,7 +100,7 @@ export function makeStore() {
 }
 
 /**
- * Poll until `fn` returns a truthy value (TanStack DB persists to RxDB asynchronously). CI runners
+ * Poll until `fn` returns a truthy value (TanStack DB persists to the database asynchronously). CI runners
  * are slower and shared, so the budget is 10 s there and 2 s here.
  */
 export async function eventually<T>(fn: () => Promise<T> | T, timeout = process.env.CI ? 10_000 : 2000): Promise<T> {

@@ -24,7 +24,7 @@ describe('export and import', () => {
 		const store = await started();
 		const ds = store.app.local!;
 		const id = store.ops.createContainer(ds, { name: 'Launch' });
-		await eventually(() => ds.db.collections.projects.findOne(id).exec());
+		await eventually(() => ds.db.collections.projects.get(id));
 		await store.ops.insertContainerDocs(ds, {
 			tasks: [{ id: 't1', project_id: id, title: 'Design', external_ref: 'EXT-1', done: false, updated_at: 1 }]
 		});
@@ -54,7 +54,7 @@ describe('export and import', () => {
 			containers: [{ projects: [{ id: 'p', name: 'X', created_at: 1, updated_at: 1 }], tasks: [{ id: 't', title: 5 }] }]
 		};
 		await expect(store.ops.importContainers(bad)).rejects.toThrow('This backup is damaged, so nothing was imported.');
-		expect(await store.app.local!.db.collections.projects.find().exec()).toHaveLength(0);
+		expect(store.app.local!.db.collections.projects.find()).toHaveLength(0);
 	});
 });
 

@@ -50,7 +50,7 @@ own rules added at the end. A file that has been applied is never edited; change
   `create or replace function`) and wrap it in `begin; … commit;`.
 - Keep the deployed site working: add columns with defaults, and only drop what no deployed version uses.
 - A new column goes in the migration (`alter table <schema>.<table> add column if not exists …`) and in the
-  RxDB schema in the same pull request; the site's `schema.test.ts` fails until both have it. In the RxDB
+  store's schema in the same pull request; the site's `schema.test.ts` fails until both have it. In the store's
   schema it's `field.added(spec, default)` with the table's `flatSchema` version bumped by one, so rows
   already on devices are migrated (see the data-storage README, "Adding a field later").
 - When a library release changes the generated SQL, carry the difference over into a new migration (the

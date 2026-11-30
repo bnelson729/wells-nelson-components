@@ -114,14 +114,7 @@ export default defineConfig(({ command }) => ({
 		]
 	},
 	optimizeDeps: {
-		include: [
-			'@supabase/supabase-js',
-			'@tanstack/db',
-			'@tanstack/rxdb-db-collection',
-			'rxdb/plugins/core',
-			'rxdb/plugins/replication-supabase',
-			'rxdb/plugins/storage-dexie'
-		]
+		include: ['@supabase/supabase-js', '@tanstack/db']
 	},
 	build: { chunkSizeWarningLimit: 2000 },
 	server: { port: 5180 }

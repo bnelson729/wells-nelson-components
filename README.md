@@ -11,7 +11,7 @@ on its own:
 | --- | --- |
 | [`@wells-nelson/displays`](src/npm/displays) | `Button`, `IconButton`, `Icon` (+ `registerIcons`), `Modal`, `ConfirmDialog`, `PageHeader`, `ListRow`, `Notice`, `Badge`, `AppHeader`, `SortableTable`, `Leaderboards`, `Splash`, `FatalError`, `theme.css` and palettes |
 | [`@wells-nelson/interactions`](src/npm/interactions) | `TextField`, `SelectField`, `Field`, `Checkbox`, `Toggle`, `Combobox`, `NameModal`, `Overlay`, `Segmented`, `CollapsibleSection`, `ActiveList`, `SearchBar`, `UndoStack` + `UndoButton`, `SyncBanners`, `longpress`, drag and drop, start-up helpers (`checkForUpdatesOnStart`, `touchFeedback`, `preventZoom`), `errorText`, `DevWipeButton` + `wipeAllData`; account and sharing UI under `/account` |
-| [`@wells-nelson/data-storage`](src/npm/data-storage) | `createSyncedStore` (RxDB + TanStack DB data sets, Supabase sync, tombstones, device prefs, container operations, export / import, persistent storage, error reporting), `Persisted`, `flatSchema`, `envConfig`, `defaultContainerToOpen`; SQL migration generator and `schemaMismatches` under `/sql` |
+| [`@wells-nelson/data-storage`](src/npm/data-storage) | `createSyncedStore` (device database + TanStack DB data sets, Supabase sync, tombstones, device prefs, container operations, export / import, persistent storage, error reporting), `Persisted`, `flatSchema`, `envConfig`, `defaultContainerToOpen`; SQL migration generator and `schemaMismatches` under `/sql` |
 | [`@wells-nelson/build-tools`](src/npm/build-tools) | `wn-postbuild`, `wn-icons`, `wn-manifest`, `wn-check-design` CLIs, a site's shared configs (`/kit` SvelteKit options, `/vitest`, `/eslint`, `/prettier`), Vite helpers (base path, dependency pre-bundling, Content Security Policy), the app-shell service worker, and workflow templates |
 
 Dependencies between them: `interactions` depends on `displays`. Nothing else depends on another
@@ -75,14 +75,8 @@ check it against the callers' permissions (a job can't ask for more than its cal
 
 ```sh
 npm install @wells-nelson/displays @wells-nelson/interactions   # interactions needs displays (peer)
-npm install @wells-nelson/data-storage rxdb rxjs @tanstack/db @tanstack/rxdb-db-collection @supabase/supabase-js
+npm install @wells-nelson/data-storage @tanstack/db @supabase/supabase-js
 npm install -D @wells-nelson/build-tools
-```
-
-Keep a single RxDB copy so the TanStack adapter shares the app's:
-
-```json
-"overrides": { "rxdb": "$rxdb" }
 ```
 
 Svelte packages ship uncompiled `.svelte` files (built with `@sveltejs/package`), so the app's

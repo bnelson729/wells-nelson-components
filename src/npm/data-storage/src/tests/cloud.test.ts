@@ -1,31 +1,27 @@
-import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppState } from '../lib/app.svelte.js';
 import { CloudSync } from '../lib/cloud.svelte.js';
+import { memoryBackend } from '../lib/local-db/backend.js';
 import type { SupabaseApi } from '../lib/supabase.js';
 import { collections, schemas, type Docs } from './fixture.js';
 
-/** Each collection's replication options, captured instead of talking to Supabase. */
-const replications = vi.hoisted(() => new Map<string, { options: any; sent: any; received: any }>());
+const storage = memoryBackend();
 
-vi.mock('rxdb/plugins/replication-supabase', async () => {
-	const { Subject } = await import('rxjs');
-	return {
-		replicateSupabase: (options: any) => {
-			const sent = new Subject();
-			const received = new Subject();
-			replications.set(options.tableName, { options, sent, received });
-			return {
-				error$: new Subject(),
-				active$: new Subject(),
-				received$: received,
-				sent$: sent,
-				cancel: async () => {},
-				reSync: () => {},
-				awaitInSync: async () => {}
-			};
+/** Each collection's replication options, captured instead of talking to Supabase. */
+const replications = vi.hoisted(() => new Map<string, { options: any }>());
+
+vi.mock('../lib/local-db/replication.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../lib/local-db/replication.js')>();
+	class SupabaseReplication {
+		constructor(options: any) {
+			replications.set(options.table, { options });
 		}
-	};
+		start() {}
+		async cancel() {}
+		reSync() {}
+		async awaitInSync() {}
+	}
+	return { ...actual, SupabaseReplication };
 });
 
 function signedInCloud(appKey = `c${Math.random().toString(36).slice(2, 8)}`, app = new AppState<Docs>()) {
@@ -48,11 +44,13 @@ function signedInCloud(appKey = `c${Math.random().toString(36).slice(2, 8)}`, ap
 		app,
 		supabase: api,
 		roles: true,
-		storage: getRxStorageMemory
+		storage
 	});
 }
 
-const push = (name: string, doc: object) => replications.get(name)!.options.push.modifier(doc);
+const push = (name: string, doc: object) => replications.get(name)!.options.beforePush(doc);
+const sent = (name: string, doc: { id: string }) => replications.get(name)!.options.onSent(doc);
+const received = (name: string, doc: { id: string }) => replications.get(name)!.options.onReceived(doc);
 /**
  * 'done' once `p` settles, else 'waiting' after 200 ms. The window is wide so a slow runner can't
  * turn a push that should finish into 'waiting', nor make a push that should be held look held
@@ -79,7 +77,7 @@ describe('pushing a new cloud container', () => {
 		expect(await push('projects', { id: 'p1', name: 'A', created_at: 1, updated_at: 1 })).toMatchObject({ id: 'p1' });
 		expect(await push('tasks', { ...task, id: 't2', project_id: 'p2' })).toMatchObject({ id: 't2' });
 
-		replications.get('projects')!.sent.next({ id: 'p1' });
+		sent('projects', { id: 'p1' });
 		expect(await pending).toEqual(task);
 		// Once sent, later rows don't wait.
 		expect(await settled(push('notes', { id: 'n1', project_id: 'p1', seq: 1, mentions: '', updated_at: 1 }))).toBe(
@@ -98,7 +96,7 @@ describe('pushing a new cloud container', () => {
 		await cloud.init();
 		const pending = push('tasks', { id: 't1', project_id: 'p1' });
 		expect(await settled(pending)).toBe('waiting');
-		replications.get('projects')!.received.next({ id: 'p1' });
+		received('projects', { id: 'p1' });
 		expect(await pending).toMatchObject({ id: 't1' });
 
 		// Forgotten once it arrived: the next start doesn't wait for it.
@@ -146,7 +144,7 @@ describe('starting with a stored session', () => {
 			app,
 			supabase: api,
 			roles: true,
-			storage: getRxStorageMemory,
+			storage,
 			sessionWaitMs: 30
 		});
 		return { cloud, app, answer };

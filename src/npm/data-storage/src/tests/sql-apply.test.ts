@@ -149,7 +149,7 @@ describe('schemaMismatches', () => {
 		tables: [{ name: 'projects', columns: { name: 'text', updated_at: 'number' } }]
 	});
 
-	it('is empty when the migrations give each table the RxDB fields', () => {
+	it("is empty when the migrations give each table the store's fields", () => {
 		expect(schemaMismatches(['projects'], schemas, [sql])).toEqual([]);
 	});
 
@@ -162,7 +162,7 @@ describe('schemaMismatches', () => {
 		expect(schemaMismatches(['projects', 'tasks'], { ...withDone, tasks: { properties: {} } }, [sql, later])).toEqual([
 			'projects.name: no column in the migrations',
 			'projects.done: no column in the migrations',
-			'projects.color: column in SQL, no field in RxDB',
+			'projects.color: column in SQL, no field in the store',
 			'tasks: no public.tasks table in the migrations'
 		]);
 	});

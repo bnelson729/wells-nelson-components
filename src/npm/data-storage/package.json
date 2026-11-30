@@ -1,7 +1,7 @@
 {
 	"name": "@wells-nelson/data-storage",
 	"version": "0.0.0",
-	"description": "Offline-first storage for Wells Nelson apps: RxDB + TanStack DB data sets, Supabase sync of shared containers, tombstones, device prefs and a SQL migration generator.",
+	"description": "Offline-first storage for Wells Nelson apps: a device database (IndexedDB) with TanStack DB data sets, Supabase sync of shared containers, tombstones, device prefs and a SQL migration generator.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
@@ -26,6 +26,10 @@
 			"svelte": "./dist/core.js",
 			"default": "./dist/core.js"
 		},
+		"./local-db": {
+			"types": "./dist/local-db/index.d.ts",
+			"default": "./dist/local-db/index.js"
+		},
 		"./sql": {
 			"types": "./dist/sql.d.ts",
 			"default": "./dist/sql.js"
@@ -44,22 +48,10 @@
 	"peerDependencies": {
 		"@supabase/supabase-js": "^2.100.0",
 		"@tanstack/db": "^1.0.0-rc.1.4",
-		"@tanstack/rxdb-db-collection": "^1.0.0-rc.1.4",
-		"rxdb": "^17.6.0",
-		"rxjs": "^7.8.2",
 		"svelte": "^5.40.0"
 	},
 	"peerDependenciesMeta": {
 		"@tanstack/db": {
-			"optional": true
-		},
-		"@tanstack/rxdb-db-collection": {
-			"optional": true
-		},
-		"rxdb": {
-			"optional": true
-		},
-		"rxjs": {
 			"optional": true
 		}
 	},
@@ -67,9 +59,7 @@
 		"@electric-sql/pglite": "^0.5.16",
 		"@supabase/supabase-js": "^2.119.0",
 		"@tanstack/db": "^1.0.0-rc.1.5",
-		"@tanstack/rxdb-db-collection": "^1.0.0-rc.1.5",
-		"rxdb": "^17.6.0",
-		"rxjs": "^7.8.2"
+		"fake-indexeddb": "^6.2.8"
 	},
 	"publishConfig": {
 		"access": "public",

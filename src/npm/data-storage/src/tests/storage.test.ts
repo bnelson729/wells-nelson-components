@@ -1,10 +1,9 @@
-import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { afterEach, describe, expect, it } from 'vitest';
-import { lastWriteWins, openDatabase } from '../lib/database.js';
+import { openDatabase } from '../lib/database.js';
 import { envConfig } from '../lib/env.js';
+import { memoryBackend } from '../lib/local-db/backend.js';
 import { Persisted } from '../lib/persisted.svelte.js';
-import { MAX_COLLECTIONS, createSyncedStore } from '../lib/store.js';
-import { field, flatSchema, migrationStrategies } from '../lib/schema.js';
+import { field, fieldDefaults, flatSchema } from '../lib/schema.js';
 import { DevicePrefs, defaultContainerToOpen, defaultPrefsKeys } from '../lib/prefs.svelte.js';
 import { Tombstones } from '../lib/tombstones.svelte.js';
 import { containerIdOf, type DocMap } from '../lib/types.js';
@@ -79,30 +78,9 @@ describe('DevicePrefs', () => {
 	});
 });
 
-describe('lastWriteWins', () => {
-	const resolve = (a: number, b: number) =>
-		lastWriteWins.resolve(
-			{ newDocumentState: { updated_at: a, v: 'new' }, realMasterState: { updated_at: b, v: 'server' } } as any,
-			'test'
-		);
-
-	it('keeps the newer side and gives ties to the server', async () => {
-		expect(((await resolve(2, 1)) as any).v).toBe('new');
-		expect(((await resolve(1, 2)) as any).v).toBe('server');
-		expect(((await resolve(1, 1)) as any).v).toBe('server');
-	});
-
-	it('ignores RxDB metadata when comparing', () => {
-		expect(
-			lastWriteWins.isEqual({ updated_at: 1, _rev: 'a' } as any, { updated_at: 1, _rev: 'b' } as any, 'test')
-		).toBe(true);
-		expect(lastWriteWins.isEqual({ updated_at: 1 } as any, { updated_at: 2 } as any, 'test')).toBe(false);
-	});
-});
-
 describe('openDatabase', () => {
 	it('creates one collection per schema', async () => {
-		const db = await openDatabase<Docs>(`db${Date.now()}`, { collections, schemas }, { storage: getRxStorageMemory });
+		const db = await openDatabase<Docs>(`db${Date.now()}`, { collections, schemas }, { storage: memoryBackend() });
 		expect(Object.keys(db.collections).sort()).toEqual([...collections].sort());
 		await db.remove();
 	});
@@ -123,37 +101,28 @@ describe('schema versions', () => {
 		1
 	);
 
-	it('fills fields added since a row was saved with their defaults', () => {
-		const strategies = migrationStrategies(v1 as never);
-		expect(Object.keys(strategies)).toEqual(['1']);
-		expect(strategies[1]({ id: 'a', name: 'A', updated_at: 1 })).toEqual({
-			id: 'a',
-			name: 'A',
-			updated_at: 1,
-			done: false,
-			note: ''
-		});
-		expect(migrationStrategies(v0 as never)).toEqual({});
+	it('lists the defaults of fields added since rows were saved', () => {
+		expect(fieldDefaults(v1)).toEqual({ done: false, note: '' });
+		expect(fieldDefaults(v0)).toEqual({});
 	});
 
 	it('migrates rows saved under an older version when the database opens', async () => {
 		const name = `migrate${Date.now()}`;
-		const storage = getRxStorageMemory();
+		const storage = memoryBackend();
 		const old = await openDatabase<{ items: V0 }>(
 			name,
 			{ collections: ['items'], schemas: { items: v0 } },
-			{ storage: () => storage, multiInstance: false }
+			{ storage, multiInstance: false }
 		);
-		await old.items.insert({ id: 'a', name: 'A', updated_at: 1 });
+		await old.collections.items.upsert({ id: 'a', name: 'A', updated_at: 1 });
 		await old.close();
 
 		const db = await openDatabase<{ items: V1 }>(
 			name,
 			{ collections: ['items'], schemas: { items: v1 } },
-			{ storage: () => storage, multiInstance: false }
+			{ storage, multiInstance: false }
 		);
-		const doc = await db.items.findOne('a').exec();
-		expect(doc?.toJSON()).toMatchObject({ id: 'a', name: 'A', done: false, note: '' });
+		expect(db.collections.items.get('a')).toEqual({ id: 'a', name: 'A', updated_at: 1, done: false, note: '' });
 		await db.remove();
 	});
 });
@@ -167,15 +136,6 @@ describe('containerIdOf', () => {
 });
 
 describe('createSyncedStore', () => {
-	it('refuses more collections than open-source RxDB can keep open for both data sets', () => {
-		const { config } = makeStore();
-		const names = [...config.collections];
-		while (names.length <= MAX_COLLECTIONS) names.push(`extra${names.length}` as (typeof names)[number]);
-		expect(() => createSyncedStore({ ...config, collections: names })).toThrow(
-			`declares ${MAX_COLLECTIONS + 1} collections, but at most ${MAX_COLLECTIONS} fit`
-		);
-	});
-
 	it('opens the local data set and runs local-only without Supabase', async () => {
 		const store = makeStore();
 		let seeded = false;

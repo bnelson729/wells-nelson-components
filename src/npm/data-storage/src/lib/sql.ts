@@ -25,7 +25,7 @@ export interface MigrationTable {
 }
 
 export interface MigrationConfig {
-	/** First line of the header comment, e.g. "My App: schema for RxDB <-> Supabase replication." */
+	/** First line of the header comment, e.g. "My App: schema for device <-> Supabase replication." */
 	title?: string;
 	/** The container table, e.g. 'projects'. Must be one of `tables`. */
 	container: string;
@@ -87,7 +87,7 @@ function columnSql(name: string, spec: ColumnType | ColumnSpec) {
 }
 
 /**
- * Turn RxDB flat schemas into migration tables. `refs` fields (and the container field) become
+ * Turn the store's flat schemas into migration tables. `refs` fields (and the container field) become
  * `text not null` with no default; `defaults` overrides per column, e.g. `{ tasks: { open: 'true' } }`.
  */
 export function tablesFromSchemas(
@@ -190,9 +190,9 @@ export function generateMigration(config: MigrationConfig): string {
 	const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 	add(`
--- ${config.title ?? 'Schema for RxDB <-> Supabase replication.'}
+-- ${config.title ?? 'Schema for device <-> Supabase replication.'}
 --
--- Every replicated table mirrors an RxDB collection 1:1 (same snake_case column names) plus:
+-- Every replicated table mirrors a collection of the app's store 1:1 (same snake_case column names) plus:
 --   _deleted   soft-delete flag (rows are never hard-deleted by the app)
 --   _modified  server timestamp used as the replication checkpoint (set by trigger)
 -- Access is granted per ${noun} through ${members}, matched on the signed-in user's email so a
@@ -497,9 +497,9 @@ function userOwnedMigration(config: MigrationConfig): string {
 		})
 		.join('');
 	const own = '(select auth.uid())::text';
-	return `-- ${config.title ?? 'Schema for RxDB <-> Supabase replication.'}
+	return `-- ${config.title ?? 'Schema for device <-> Supabase replication.'}
 --
--- Every replicated table mirrors an RxDB collection 1:1 (same snake_case column names) plus:
+-- Every replicated table mirrors a collection of the app's store 1:1 (same snake_case column names) plus:
 --   _deleted   soft-delete flag (rows are never hard-deleted by the app)
 --   _modified  server timestamp used as the replication checkpoint (set by trigger)
 -- Each ${noun} belongs to one signed-in user: its id is the user's id${children.length ? `, and so is every other row's ${cf}` : ''}.
@@ -571,14 +571,14 @@ alter publication supabase_realtime
 `;
 }
 
-const SQL_TO_RXDB: [RegExp, string][] = [
+const SQL_TO_FIELD: [RegExp, string][] = [
 	[/^(text|uuid|varchar|character varying)\b/i, 'string'],
 	[/^(double precision|real|numeric|integer|bigint|smallint|float8|int)\b/i, 'number'],
 	[/^bool(ean)?\b/i, 'boolean']
 ];
 
 /**
- * Each table's columns after applying the migrations in order, as RxDB types: reads
+ * Each table's columns after applying the migrations in order, as field types: reads
  * `create table <schema>.<name> (...)`, `alter table <schema>.<name> add column [if not exists]` and
  * `drop column [if exists]`. Server-only replication columns (`_deleted`, `_modified`) are left out.
  */
@@ -587,7 +587,7 @@ export function migrationColumns(
 	schema = 'public'
 ): Record<string, Record<string, string>> {
 	const tables: Record<string, Record<string, string>> = {};
-	const typeOf = (sql: string) => SQL_TO_RXDB.find(([re]) => re.test(sql.trim()))?.[1] ?? sql.trim();
+	const typeOf = (sql: string) => SQL_TO_FIELD.find(([re]) => re.test(sql.trim()))?.[1] ?? sql.trim();
 	const name = String.raw`${schema}\.(\w+)`;
 	const created = new RegExp(String.raw`create table (?:if not exists )?${name} \(\n([\s\S]*?)\n\);`, 'gi');
 	const added = new RegExp(String.raw`alter table ${name}\s+add column (?:if not exists )?(\w+) ([^,;\n]+)`, 'gi');
@@ -616,7 +616,7 @@ export function migrationColumns(
 }
 
 /**
- * Where the RxDB schemas and the migrations disagree, one line each (empty when they match): a
+ * Where the store's schemas and the migrations disagree, one line each (empty when they match): a
  * collection with no table, a field with no column (or the reverse), or different types. Use it in
  * a unit test, reading every file in `supabase/migrations/` in order.
  */
@@ -637,10 +637,11 @@ export function schemaMismatches(
 		const fields = Object.fromEntries(Object.entries(schemas[name].properties).map(([f, p]) => [f, String(p.type)]));
 		for (const [field, type] of Object.entries(fields)) {
 			if (!(field in columns)) problems.push(`${name}.${field}: no column in the migrations`);
-			else if (columns[field] !== type) problems.push(`${name}.${field}: ${type} in RxDB, ${columns[field]} in SQL`);
+			else if (columns[field] !== type)
+				problems.push(`${name}.${field}: ${type} in the store, ${columns[field]} in SQL`);
 		}
 		for (const column of Object.keys(columns)) {
-			if (!(column in fields)) problems.push(`${name}.${column}: column in SQL, no field in RxDB`);
+			if (!(column in fields)) problems.push(`${name}.${column}: column in SQL, no field in the store`);
 		}
 	}
 	return problems;

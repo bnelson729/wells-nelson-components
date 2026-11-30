@@ -3,7 +3,9 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (patch)
+
+## 1.4.0 (2026-11-29)
 
 - `registerAppShellCache` precaches one file at a time: a missing file no longer leaves the app without offline
   support (only a failed shell fails the install). `onprecacheerror(failed)` reports the rest; `exclude` leaves

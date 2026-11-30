@@ -3,7 +3,9 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (patch)
+
+## 3.1.0 (2026-11-29)
 
 - New `ErrorPage`: a site's `+error.svelte`, worded to the error template ("Page not found", or "Couldn't load
   this page" with Reload and the technical text behind Details). **Sites:** use it in `src/routes/+error.svelte`.

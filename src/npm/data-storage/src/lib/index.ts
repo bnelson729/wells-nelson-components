@@ -12,16 +12,7 @@ export {
 	type ContainerOpsOptions,
 	type RemapHook
 } from './containers.js';
-export {
-	docsEqual,
-	lastWriteWins,
-	openDatabase,
-	setStorageFactory,
-	type Collections,
-	type Database,
-	type OpenDatabaseOptions,
-	type StorageFactory
-} from './database.js';
+export { openDatabase, type Collections, type Database, type OpenDatabaseOptions } from './database.js';
 export { createDataSet, disposeDataSet, type DataSet, type TSCollection } from './dataset.js';
 export { envConfig, type EnvConfig } from './env.js';
 export {
@@ -40,14 +31,13 @@ export {
 } from './errors.js';
 export { Persisted } from './persisted.svelte.js';
 export { DevicePrefs, defaultContainerToOpen, defaultPrefsKeys, type DevicePrefsKeys } from './prefs.svelte.js';
-export { field, fieldDefaults, flatSchema, migrationStrategies, type FieldSpec } from './schema.js';
-export { MAX_COLLECTIONS, createSyncedStore, type SyncedStore, type SyncedStoreConfig } from './store.js';
+export { field, fieldDefaults, flatSchema, type CollectionSchema, type FieldSpec } from './schema.js';
+export { createSyncedStore, type SyncedStore, type SyncedStoreConfig } from './store.js';
 export {
 	adoptSession,
 	createSupabaseApi,
 	defaultStorageKey,
 	friendlyError,
-	replicationClient,
 	schemaNotExposed,
 	type Member,
 	type MembersConfig,
@@ -65,3 +55,17 @@ export {
 	type Role,
 	type StoreSchema
 } from './types.js';
+export {
+	indexedDbBackend,
+	memoryBackend,
+	LocalCollection,
+	LocalDatabase,
+	openLocalDatabase,
+	ReplicationError,
+	SupabaseReplication,
+	InvalidDocError,
+	localDbCollectionOptions,
+	type ChangeEvent,
+	type Selector,
+	type StorageBackend
+} from './local-db/index.js';

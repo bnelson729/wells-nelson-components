@@ -256,26 +256,3 @@ export function createSupabaseApi(env: EnvConfig, members: MembersConfig, option
 		}
 	};
 }
-
-/**
- * The client RxDB's Supabase replication should use. Its pulls and pushes go through
- * `client.from()`, which follows the client's schema, but its realtime subscription always
- * asks for schema 'public'. For any other schema this wraps the three methods the replication
- * calls and points that subscription at the right schema.
- */
-export function replicationClient(client: SupabaseClient, schema: string): SupabaseClient {
-	if (schema === 'public') return client;
-	type Channel = ReturnType<SupabaseClient['channel']>;
-	const adapter = {
-		from: (table: string) => client.from(table),
-		removeChannel: (channel: Channel) => client.removeChannel(channel),
-		channel: (name: string, opts?: Parameters<SupabaseClient['channel']>[1]) => {
-			const channel = client.channel(name, opts);
-			const on = channel.on.bind(channel) as (type: string, filter: Record<string, unknown>, cb: unknown) => Channel;
-			(channel as unknown as { on: typeof on }).on = (type, filter, cb) =>
-				on(type, type === 'postgres_changes' ? { ...filter, schema } : filter, cb);
-			return channel;
-		}
-	};
-	return adapter as unknown as SupabaseClient;
-}

@@ -1,8 +1,8 @@
-import type { RxCollection } from 'rxdb/plugins/core';
 import type { AppState } from './app.svelte.js';
 import type { CloudSync } from './cloud.svelte.js';
 import type { DataSet } from './dataset.js';
 import { userError, writeFailed } from './errors.js';
+import type { LocalCollection, Selector } from './local-db/database.js';
 import type { DevicePrefs } from './prefs.svelte.js';
 import type { Member, SupabaseApi } from './supabase.js';
 import type { Tombstones } from './tombstones.svelte.js';
@@ -69,8 +69,6 @@ export interface ContainerExport {
 	containers: Record<string, Record<string, unknown>[]>[];
 }
 
-type Scalar = string | number | boolean;
-
 export const now = () => Date.now();
 export const uid = () => crypto.randomUUID();
 
@@ -91,8 +89,9 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 	const userOwned = options.ownership === 'user';
 	const { container, containerField, collections } = schema;
 
-	function rx<N extends CollectionName<D>>(ds: DataSet<D>, name: N) {
-		return ds.db.collections[name] as unknown as RxCollection<D[N]>;
+	/** The device database's collection (no tombstones or pending tracking: prefer the helpers below). */
+	function collection<N extends CollectionName<D>>(ds: DataSet<D>, name: N) {
+		return ds.db.collections[name] as unknown as LocalCollection<D[N]>;
 	}
 
 	/** Record that a container changed (only cloud data sets track pending changes). */
@@ -110,12 +109,7 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 		// Gone from the UI right away, and stays gone if a sync briefly brings an old copy back.
 		tombstones.hide(ds.location, ids);
 		try {
-			const coll = rx(ds, name);
-			const found = await coll.findByIds(ids).exec();
-			if (found.size === 0) return;
-			const t = now();
-			await coll.bulkUpsert([...found.values()].map((d) => ({ ...d.toMutableJSON(), updated_at: t }) as any));
-			await coll.bulkRemove([...found.keys()]);
+			await collection(ds, name).bulkRemove(ids, { updated_at: now() } as Partial<D[N]>);
 		} catch (err) {
 			writeFailed(err);
 		}
@@ -125,12 +119,9 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 	async function docsWhere<N extends CollectionName<D>>(
 		ds: DataSet<D>,
 		name: N,
-		selector: Partial<Record<keyof D[N] & string, Scalar | { $in: Scalar[] }>>
+		selector: Selector<D[N]>
 	): Promise<D[N][]> {
-		const docs = await rx(ds, name)
-			.find({ selector: selector as any })
-			.exec();
-		return docs.map((d) => d.toMutableJSON() as D[N]);
+		return collection(ds, name).find(selector);
 	}
 
 	/**
@@ -144,11 +135,8 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 		if (docs.length === 0) return;
 		const t = now();
 		unhideWritten(ds, docs);
-		const result = await rx(ds, name).bulkUpsert(docs.map((d) => ({ ...d, updated_at: t })) as never[]);
+		await collection(ds, name).bulkUpsert(docs.map((d) => ({ ...d, updated_at: t })));
 		touch(ds, containerId);
-		if (result.error.length) {
-			throw new Error(`${result.error.length} of ${docs.length} ${name} rows couldn't be saved.`);
-		}
 	}
 
 	/**
@@ -241,8 +229,7 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 		for (const name of collections) {
 			const rows = docs[name] ?? [];
 			if (rows.length === 0) continue;
-			const result = await rx(to, name).bulkUpsert(rows as never[]);
-			if (result.error.length) throw new Error(`Saving ${name} failed`);
+			await collection(to, name).bulkUpsert(rows);
 		}
 	}
 
@@ -492,7 +479,7 @@ export function createContainerOps<D extends DocMap<D>, C extends CollectionName
 	}
 
 	return {
-		rx,
+		collection,
 		touch,
 		removeDocs,
 		docsWhere,

@@ -6,7 +6,7 @@ Shared components for any Wells Nelson project.
 
 Components for NodeJS for display, interactions, and data storage.
 
-Built on the following stack: SvelteKit 3 / Svelte 5, TanStack DB on RxDB (IndexedDB), Supabase sync, plain CSS.
+Built on the following stack: SvelteKit 3 / Svelte 5, TanStack DB on the library's own device database (IndexedDB), Supabase sync, plain CSS.
 
 Each group below is its own package under `src/npm`, built, tested and shipped separately. The
 sandbox (`npm run sandbox`) shows every group against mock data.
@@ -70,9 +70,9 @@ what gets shared. The storage layer is parameterized by the container table and 
 | Component | What it does | Options |
 | --- | --- | --- |
 | `Persisted` | Reactive value mirrored to localStorage, failure-tolerant, re-keyable per user | |
-| `openDatabase` | Creates an RxDB database with a pluggable storage factory and a last-write-wins conflict handler | Schemas as a parameter |
-| `flatSchema` | Builds RxDB JSON schemas for flat tables (all fields required, string id) | Tables stay in apps |
-| `createDataSet` | Wraps every RxDB collection in a TanStack DB collection (GC off, optional container index); local vs cloud data set; dispose | Collection list, container field |
+| `openDatabase` | Opens a device database (`local-db`: IndexedDB or memory backend, schema versions, shared between tabs) | Schemas as a parameter |
+| `flatSchema` | Builds schemas for flat tables (all fields required, string id) | Tables stay in apps |
+| `createDataSet` | Wraps every device collection in a TanStack DB collection (GC off, optional container index); local vs cloud data set; dispose | Collection list, container field |
 | Cloud sync engine (`CloudSync`) | Supabase session (Google, email link), per-user cloud database, live replication per collection, pending-change tracking with "settle", last sync time, push blocking for removed containers, membership / revocation checks, cached roles, rejected-write detection, sign-out teardown | Collections, container field, roles |
 | Deletion tombstones | Hides deleted rows at once and keeps hiding them if a sync briefly restores an old copy; per data set; pruned after a week | Key prefix |
 | Container operations | `removeDocs` (bump `updated_at`, then soft-delete), move a container between local and cloud, copy with id remapping (including ids inside text fields), purge from the device without pushing, keep-copy on lost access | `refs` and a remap hook for composite ids and ids in text |
@@ -98,5 +98,5 @@ what gets shared. The storage layer is parameterized by the container table and 
 ### Notes for packaging
 
 * Svelte 5 components are published with `@sveltejs/package`.
-* Peer dependencies: `svelte`, `@tanstack/db`, `@tanstack/rxdb-db-collection`, `rxdb`, `rxjs` and `@supabase/supabase-js`. Keep the RxDB override in apps, so the TanStack adapter shares the app's single RxDB copy.
+* Peer dependencies: `svelte`, `@tanstack/db` and `@supabase/supabase-js`.
 * Library code uses relative imports only.

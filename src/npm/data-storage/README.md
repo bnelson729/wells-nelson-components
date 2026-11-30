@@ -4,9 +4,10 @@ Offline-first storage for apps whose data lives in **containers** (a project, a 
 every other row and are what gets shared. Local data is always on the device; signed-in users
 also get a per-user cloud database replicated to Supabase.
 
-Peer dependencies: `svelte`, `@supabase/supabase-js`, and for synced storage `rxdb`, `rxjs`, `@tanstack/db`
-and `@tanstack/rxdb-db-collection` (optional peers: install them, pinned exactly, when the site uses
-`createSyncedStore`). Keep `"overrides": { "rxdb": "$rxdb" }` in the app.
+Peer dependencies: `svelte`, `@supabase/supabase-js`, and for synced storage `@tanstack/db` (an optional
+peer: install it, pinned exactly, when the site uses `createSyncedStore`). Rows are kept on the device by the
+package's own database ([`local-db`](#the-device-database-local-db)), so there is no RxDB, Dexie or rxjs to
+install.
 
 A site without synced storage imports `@wells-nelson/data-storage/core` instead: `envConfig`, `reportError`,
 `remoteReporter`, `setErrorReporter`, `userError`, `Persisted` and the rest of error reporting, with none of
@@ -17,7 +18,6 @@ the sync stack, which it then doesn't install.
 ```ts
 // src/lib/store.ts
 import { createSyncedStore, envConfig, field, flatSchema } from '@wells-nelson/data-storage';
-import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie';
 
 // Docs maps collection names to document types, as a `type` or an `interface`.
 // Pass the container collection as the second type argument so its rows are typed precisely.
@@ -25,9 +25,9 @@ export const store = createSyncedStore<Docs, 'projects'>({
 	appKey: 'demo', // demo_local, demo_cloud_<user>, demo:hidden, demo:sync:<user>, demo:defaultProject…
 	nouns: { singular: 'project', plural: 'projects' },
 	env: envConfig(import.meta.env),
-	storage: getRxStorageDexie,
+	// storage: IndexedDB in the browser, memory in unit tests (pass memoryBackend() to choose).
 	roles: true,
-	collections: ['projects', 'tasks', 'task_links', 'notes'], // parents first; at most MAX_COLLECTIONS (6)
+	collections: ['projects', 'tasks', 'task_links', 'notes'], // parents first
 	schemas, // flatSchema<ProjectDoc>({ id: field.id, name: field.string, … }) per collection
 	container: 'projects',
 	containerField: 'project_id',
@@ -52,8 +52,8 @@ onMount(() => void store.init({ beforeReady: importDevSeed }));
 
 `store` holds:
 
-- `app`: `local` / `cloud` data sets (`DataSet`: the RxDB database plus a TanStack DB
-  collection per RxDB collection), `ready`, `restored` (start-up has also restored any session, or
+- `app`: `local` / `cloud` data sets (`DataSet`: the device database (`db`) plus a TanStack DB
+  collection per database collection), `ready`, `restored` (start-up has also restored any session, or
   `restoreTimeoutMs`, default 3 s, passed; the cloud data opens after at most `sessionWaitMs`, default 300 ms,
   even while Supabase is still confirming the session over the network), `fatal`, `writeError` (a local write that failed; show it
   until dismissed, e.g. with `SyncBanners` from interactions) and `persisted` (whether the browser keeps
@@ -69,7 +69,8 @@ onMount(() => void store.init({ beforeReady: importDevSeed }));
   `patch` (instant, never throw), `removeDocs` (never rejects), `bulkWrite` (many rows of one container,
   awaited; throws when a row couldn't be written), `docsWhere` (equality or `{ $in: [...] }`), `touch`.
   Failed writes that don't throw are reported and shown through `app.writeError`. Prefer these to the
-  raw RxDB collections (`rx`): they keep `updated_at`, tombstones and pending-sync tracking right.
+  database's own collections (`collection(ds, name)`): they keep `updated_at`, tombstones and pending-sync
+  tracking right.
 - `supabase`: PKCE client (`loadClient()`; supabase-js is only downloaded when a session may exist or
   the user signs in) and members API (`fetchMembers`, `inviteMember`, `setMemberRole`,
   `removeMember`, `leave`, `fetchMyMemberships`) with friendly error messages.
@@ -91,8 +92,8 @@ apps sharing an origin, e.g. two GitHub Pages project sites, don't share or end 
 sessions. A session stored under supabase-js's default key is moved to the new key once; the old key
 is removed, so a second app on the origin asks to sign in again.
 
-**Lazy loading.** `@supabase/supabase-js` and RxDB's Supabase replication are loaded with dynamic
-`import()`: signed-out users never download them. They load on start when a session is stored or
+**Lazy loading.** `@supabase/supabase-js` is loaded with dynamic `import()`: signed-out users never
+download it. They load on start when a session is stored or
 the page is a sign-in redirect, and otherwise on sign-in.
 
 **Backups.** `ops.exportContainers([{ id, location }])` returns every row of those containers as a
@@ -107,6 +108,47 @@ err)`; failed writes also set `app.writeError`. With `reportErrors`, the store s
 function with a plain `fetch`, so signed-out devices report too, and also catches uncaught errors
 and rejections. `setErrorReporter` swaps in another destination (e.g. Sentry). Table and RPC names default to `<noun>_members` and
 `get_<noun>_members`; override with e.g. `members: { membersRpc: 'get_list_collaborators' }`.
+
+## The device database (`local-db`)
+
+`createSyncedStore` keeps rows in the package's own database, also exported from
+`@wells-nelson/data-storage/local-db` for scripts and tests:
+
+- **Storage.** `indexedDbBackend()` (one IndexedDB database per data set, named `wn-db:<name>`, one object store
+  per collection) in the browser, `memoryBackend()` anywhere else. Every row is also held in memory, so reads
+  (`get`, `getMany`, `find` with equality or `{ $in: [...] }`, `count`) never wait; writes (`bulkUpsert`, `patch`,
+  `bulkPatch`, `bulkRemove`) are stored first, in one transaction each and in order, then visible.
+- **Schemas.** Rows keep only their schema's fields, each of its type (a wrong or missing value throws
+  `InvalidDocError` and writes nothing of the batch). A schema whose version went up migrates saved rows on open;
+  rows saved by a newer version refuse to open ("Reload to update the app").
+- **Tabs.** Tabs with the same database tell each other about their writes (`BroadcastChannel`); a tab still on
+  an older app version lets go of the database when a newer one adds a collection. Each write reads the rows it
+  changes from storage in its own transaction, so a `patch` keeps fields another tab changed a moment earlier, and
+  a change made in one tab is never taken as pushed by another tab's push of an older version.
+- **Changes.** `collection.subscribe((changes) => …)` hears every change, here or in another tab or from the
+  server. `localDbCollectionOptions({ collection })` is the TanStack DB collection on top (what data sets use).
+- **Supabase.** `new SupabaseReplication({ client, collection, schema })` per collection: pulls everything
+  modified since its checkpoint (`_modified`, `id`), on start, on `reSync()` and when realtime reports a change;
+  pushes each changed row as an insert, or as an update that only applies while the server still holds the version
+  it was made on. Otherwise last write wins (newer `updated_at`, ties to the server) and the change is pushed again
+  on top or dropped. A refused row (`ReplicationError`, with Postgres's `code`) is retried after `retryMs` without
+  holding back the others. It uses the tables `generateMigration` has always created, so no migration is needed.
+
+## Upgrading from 1.x (RxDB)
+
+2.0 drops RxDB. Local data isn't carried over: on first start the device's RxDB databases for the app are deleted
+(`removeRxdbData: false` keeps them), local-only containers start empty, and signed-in users get their cloud
+containers again from Supabase. Ship it when nobody depends on unsynced or local-only data (or ask people to
+export a backup first: `DeviceDataCard`, then import it after the update).
+
+- `package.json`: remove `rxdb`, `rxjs` and `@tanstack/rxdb-db-collection`, and the `"overrides": { "rxdb": … }`.
+- `src/lib/store.ts`: remove `storage: getRxStorageDexie` and its import.
+- Unit tests: remove `storage: getRxStorageMemory` (memory is the default outside the browser) or pass
+  `memoryBackend()`. `ds.db.remove()` still works; RxDB queries become `ds.db.collections.<name>.get(id)` /
+  `.find(selector)`, both synchronous.
+- `ops.rx(ds, name)` is now `ops.collection(ds, name)`; `MAX_COLLECTIONS`, `migrationStrategies`, `lastWriteWins`,
+  `docsEqual`, `setStorageFactory` and `replicationClient` are gone (nothing limits the number of collections
+  any more). `isRejection` and `errorMessage` take a `ReplicationError`.
 
 ## Adding a field later
 
@@ -147,8 +189,8 @@ generateMigration({ ..., schema: 'my_app' });
 The migration creates the schema with the grants Supabase's API roles need (tables only for
 `authenticated`; `anon` only gets `report_client_error`). In the Supabase
 dashboard, add the schema under **Project Settings → Data API → Exposed schemas**; until then,
-the API can't see it. The store's client reads and writes that schema. It also fixes RxDB's
-realtime subscription, which otherwise always listens on `public`.
+the API can't see it. The store's client reads and writes that schema, and replication's realtime
+subscription listens on it.
 
 ## SQL migration
 
@@ -193,7 +235,7 @@ With the default `ownership: 'members'`, what it sets up besides the tables:
   through a confirmed email, which anonymous users never have.
 - `anon` loses table access even where the schema's defaults grant it (Supabase's `public` schema).
 
-Check a site's migrations against its RxDB schemas in a unit test: `schemaMismatches(collections, schemas,
+Check a site's migrations against its store schemas in a unit test: `schemaMismatches(collections, schemas,
 sqlFiles, schema)` lists every difference (a missing table, a field without a column or the reverse,
 different types), reading `create table`, `add column` and `drop column` in order; `[]` means they match.
 The generated SQL is applied to a real Postgres (PGlite) and checked with the library's

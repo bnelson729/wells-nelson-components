@@ -1,7 +1,7 @@
 /**
  * `@wells-nelson/data-storage/core`: what a site without synced storage uses (error reporting,
- * environment config, a value kept in localStorage). Nothing here imports RxDB, TanStack DB or
- * rxjs, so a site that imports only this subpath doesn't install them (they're optional peers).
+ * environment config, a value kept in localStorage). Nothing here imports TanStack DB, so a site
+ * that imports only this subpath doesn't install it (it's an optional peer).
  */
 export { envConfig, type EnvConfig } from './env.js';
 export {

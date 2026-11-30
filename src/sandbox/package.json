@@ -12,9 +12,6 @@
 	},
 	"devDependencies": {
 		"@supabase/supabase-js": "^2.119.0",
-		"@tanstack/db": "^1.0.0-rc.1.4",
-		"@tanstack/rxdb-db-collection": "^1.0.0-rc.1.4",
-		"rxdb": "^17.6.0",
-		"rxjs": "^7.8.2"
+		"@tanstack/db": "^1.0.0-rc.1.4"
 	}
 }

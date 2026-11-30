@@ -1,8 +1,8 @@
-import type { RxJsonSchema } from 'rxdb/plugins/core';
+import type { CollectionSchema } from './local-db/schema.js';
 
 /**
- * Every synced document is flat (strings, numbers, booleans) because the RxDB Supabase
- * replication maps each field 1:1 onto a Postgres column. `updated_at` (client clock, ms) drives
+ * Every synced document is flat (strings, numbers, booleans) because replication maps each field
+ * 1:1 onto a Postgres column. `updated_at` (client clock, ms) drives
  * last-write-wins conflict resolution.
  */
 export interface DocBase {
@@ -37,7 +37,7 @@ export interface Nouns {
 export interface StoreSchema<D extends DocMap<D>, C extends CollectionName<D> = CollectionName<D>> {
 	/** Every collection, parents before children (the container first). */
 	collections: readonly CollectionName<D>[];
-	schemas: { [N in CollectionName<D>]: RxJsonSchema<D[N]> };
+	schemas: { [N in CollectionName<D>]: CollectionSchema<D[N]> };
 	/** The container collection, e.g. 'projects'. */
 	container: C;
 	/** The field on every other collection pointing at its container, e.g. 'project_id'. */
