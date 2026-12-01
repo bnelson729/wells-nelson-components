@@ -3,7 +3,9 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (minor)
+## Unreleased (patch)
+
+## 2.1.0 (2026-11-30)
 
 - Replication: a row the server refuses waits until it changes or `reSync()` instead of being retried every 10 s
   forever, and no longer keeps every other container from settling (`CloudSync` keeps only its container marked
