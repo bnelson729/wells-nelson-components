@@ -3,7 +3,28 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (major)
+## Unreleased (minor)
+
+- Replication: a row the server refuses waits until it changes or `reSync()` instead of being retried every 10 s
+  forever, and no longer keeps every other container from settling (`CloudSync` keeps only its container marked
+  unsynced). An update that row level security filters out (Postgres updates nothing and reports no error) is now
+  reported as a refusal (`42501`) instead of "kept conflicting". New `isRefusal(code)` and
+  `SupabaseReplication.refusedDocs()`.
+- Replication: retries after a failed connection back off (`retryMs` doubling, up to the new `maxRetryMs`, 5 min).
+- Replication: each pull re-reads rows modified up to `pullOverlapMs` (60 s) before its checkpoint, so a row whose
+  transaction committed after a later-stamped row was pulled isn't missed. A row removed only from this device
+  stays removed when the unchanged server row is read again.
+- A database deleted by another tab (signing out) closes in this tab too, instead of being created again with the
+  rows still in memory.
+- Two tabs on different app versions adding collections at the same time both get their collections.
+- Opening a database whose schema version went up fails with a clear message when a saved row doesn't fit (a new
+  required field without `field.added`'s default), instead of failing later on every edit of that row.
+- Strings longer than their field's `maxLength` (100 for `field.id`) throw `InvalidDocError`; a field the schema
+  doesn't have is dropped with a console warning.
+- `LocalDatabase.seq` is read-only, and the replication helpers on `LocalDatabase` and `LocalCollection` are marked
+  `@internal`.
+
+## 2.0.0 (2026-11-30)
 
 - **Breaking:** rows are kept by the package's own device database (`@wells-nelson/data-storage/local-db`:
   IndexedDB, shared between tabs, schema versions, Supabase replication with last-write-wins, a TanStack DB

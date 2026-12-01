@@ -20,6 +20,9 @@ vi.mock('../lib/local-db/replication.js', async (importOriginal) => {
 		async cancel() {}
 		reSync() {}
 		async awaitInSync() {}
+		refusedDocs() {
+			return [];
+		}
 	}
 	return { ...actual, SupabaseReplication };
 });

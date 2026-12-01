@@ -1,8 +1,8 @@
 import { createCollection } from '@tanstack/db';
 import { IDBFactory } from 'fake-indexeddb';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { indexedDbBackend, memoryBackend, removeRxdbData, type StorageBackend } from '../lib/local-db/backend.js';
-import { openLocalDatabase, type LocalDatabase } from '../lib/local-db/database.js';
+import { openLocalDatabase, type LocalCollection, type LocalDatabase } from '../lib/local-db/database.js';
 import { InvalidDocError } from '../lib/local-db/schema.js';
 import { localDbCollectionOptions } from '../lib/local-db/tanstack.js';
 import { field, flatSchema } from '../lib/schema.js';
@@ -138,6 +138,52 @@ describe('LocalDatabase', () => {
 		expect(db.collections.items.get('a')).toEqual(item('a'));
 		await db.close();
 		await expect(open({ storage, name: 'versions', schema: v0 })).rejects.toThrow('newer version of the app');
+	});
+
+	it("refuses to open when a schema bump adds a required field old rows don't have", async () => {
+		const storage = memoryBackend();
+		const v0 = flatSchema<Omit<Item, 'qty'>>({
+			id: field.id,
+			list_id: field.string,
+			name: field.string,
+			done: field.boolean,
+			updated_at: field.number
+		});
+		const old = await open({ storage, name: 'no-default', schema: v0 });
+		await old.collections.items.upsert({ id: 'a', list_id: 'l1', name: 'a', done: false, updated_at: 1 } as Item);
+		await old.close();
+		// qty added without field.added(..., default): saved rows can't get a value for it.
+		const v1 = flatSchema<Item>(items.properties, 1);
+		await expect(open({ storage, name: 'no-default', schema: v1 })).rejects.toThrow(/qty is missing.*field\.added/);
+	});
+
+	it('refuses strings longer than their maxLength, and warns once about fields the schema lacks', async () => {
+		const db = await open();
+		await expect(db.collections.items.upsert(item('x'.repeat(101)))).rejects.toThrow(InvalidDocError);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			await db.collections.items.upsert({ ...item('a'), colour: 'red' } as Item);
+			await db.collections.items.upsert({ ...item('b'), colour: 'blue' } as Item);
+			expect(db.collections.items.get('a')).toEqual(item('a'));
+			expect(warn.mock.calls.filter((c) => String(c[0]).includes('items.colour'))).toHaveLength(1);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it('closes, and stops writing, when another tab deletes the database', async () => {
+		const storage = memoryBackend();
+		const a = await open({ storage, name: 'gone', multiTab: true });
+		const b = await open({ storage, name: 'gone', multiTab: true });
+		await a.collections.items.upsert(item('x'));
+		let closed = false;
+		b.onClose(() => (closed = true));
+		await a.remove();
+		expect(closed).toBe(true);
+		expect(b.closed).toBe(true);
+		await expect(b.collections.items.upsert(item('y'))).rejects.toThrow('closed');
+		const fresh = await open({ storage, name: 'gone' });
+		expect(fresh.collections.items.count()).toBe(0);
 	});
 
 	it('keeps a removal in a replicated database until it has been pushed', async () => {
@@ -305,6 +351,37 @@ describe('indexedDbBackend', () => {
 		await next.close();
 		const again = await open({ storage, name: 'upgrade' });
 		expect(again.collections.items.find().map((r) => r.id)).toEqual(['a', 'b']);
+	});
+
+	it("doesn't recreate the database when another tab deletes it", async () => {
+		const idb = new IDBFactory();
+		const storage = indexedDbBackend({ indexedDB: idb });
+		const a = await open({ storage, name: 'signed-out', multiTab: true });
+		const b = await open({ storage, name: 'signed-out', multiTab: true });
+		await a.collections.items.upsert(item('x'));
+		// Signing out in tab A removes its data; tab B still has the rows in memory.
+		await a.remove();
+		await eventually(() => b.closed);
+		await expect(b.collections.items.upsert(item('y'))).rejects.toThrow('closed');
+		expect(await idb.databases()).toEqual([]);
+	});
+
+	it('adds every collection when two app versions upgrade the database at once', async () => {
+		const idb = new IDBFactory();
+		const storage = indexedDbBackend({ indexedDB: idb });
+		await (await open({ storage, name: 'race' })).close();
+		const withStore = (store: string) =>
+			openLocalDatabase<{ items: Item }>({
+				name: 'race',
+				collections: ['items', store],
+				schemas: { items, [store]: flatSchema({ id: field.id, updated_at: field.number }) } as never,
+				storage,
+				multiTab: false
+			});
+		const [one, two] = await Promise.all([withStore('lists'), withStore('stores')]);
+		opened.push(one, two);
+		await (one.collections as Record<string, LocalCollection<any>>).lists.upsert({ id: 'l', updated_at: 1 });
+		await (two.collections as Record<string, LocalCollection<any>>).stores.upsert({ id: 's', updated_at: 1 });
 	});
 
 	it("removes RxDB's databases for the app, and only those", async () => {

@@ -22,6 +22,10 @@ class FakeServer {
 	/** Return an error for a write, as RLS or a trigger would. */
 	refuse: ((table: string, row: Row) => PgError | null) | null = null;
 	offline = false;
+	/** Rows this user can't see at all (row level security on select). */
+	hidden = new Set<string>();
+	/** Rows this user can see but not update: an update matches no row, without an error. */
+	hideFromUpdates = new Set<string>();
 	#clock = 0;
 	#listeners = new Set<(table: string) => void>();
 
@@ -72,6 +76,11 @@ class Query implements PromiseLike<Result> {
 		this.#filters.push((r) => String(r[col]) === String(value));
 		return this;
 	}
+	/** Timestamps only (the pull's overlap). */
+	gte(col: string, value: string) {
+		this.#filters.push((r) => Date.parse(String(r[col])) >= Date.parse(value));
+		return this;
+	}
 	/**
 	 * Only replication's checkpoint filter, with PostgREST's quoting:
 	 * "m".gt."X",and("m".eq."X","id".gt."Y").
@@ -109,10 +118,11 @@ class Query implements PromiseLike<Result> {
 			server.changed(name);
 			return { data: [{ ...row }], error: null };
 		}
-		const rows = [...t.values()].filter((r) => this.#filters.every((f) => f(r)));
+		let rows = [...t.values()].filter((r) => !server.hidden.has(r.id as string) && this.#filters.every((f) => f(r)));
 		if (this.mode.update) {
 			const refused = server.refuse?.(name, this.mode.update);
 			if (refused) return { data: null, error: refused };
+			rows = rows.filter((r) => !server.hideFromUpdates.has(r.id as string));
 			for (const r of rows) Object.assign(r, this.mode.update, { _modified: server.stamp() });
 			if (rows.length) server.changed(name);
 		}
@@ -273,7 +283,7 @@ describe('SupabaseReplication', () => {
 		expect(server.table('tasks').get('t1')?.title).toBe('Server');
 	});
 
-	it('keeps pushing the other rows while one is refused, and retries the refused one', async () => {
+	it('keeps pushing the other rows while one is refused, and sends the refused one again once it changes', async () => {
 		const server = new FakeServer();
 		let refusing = true;
 		server.refuse = (_t, row) =>
@@ -284,9 +294,105 @@ describe('SupabaseReplication', () => {
 		expect(errors[0]).toMatchObject({ direction: 'push', code: '42501', docId: 'bad' });
 		expect(server.table('tasks').has('bad')).toBe(false);
 
-		refusing = false;
+		// A refusal isn't retried on a timer: the replication counts as in sync, apart from that row.
 		await rep.awaitInSync();
-		expect(server.table('tasks').has('bad')).toBe(true);
+		expect(rep.refusedDocs().map((d) => d.id)).toEqual(['bad']);
+		await new Promise((r) => setTimeout(r, 150));
+		expect(errors).toHaveLength(1);
+
+		// Changing the row sends it again.
+		refusing = false;
+		await tasks.patch('bad', { title: 'fixed', updated_at: 2 });
+		await eventually(() => server.table('tasks').get('bad')?.title === 'fixed');
+		expect(rep.refusedDocs()).toEqual([]);
+	});
+
+	it('sends a refused row again on reSync', async () => {
+		const server = new FakeServer();
+		let refusing = true;
+		server.refuse = (_t, row) => (refusing && row.id === 'bad' ? { code: '42501', message: 'refused' } : null);
+		const { tasks, rep, errors } = await taskDevice(server);
+		await tasks.upsert(task('bad'));
+		await eventually(() => errors.length > 0);
+		refusing = false;
+		rep.reSync();
+		await eventually(() => server.table('tasks').has('bad'));
+	});
+
+	it('reports an update that row level security filters out as a refusal, not a conflict', async () => {
+		const server = new FakeServer();
+		const { tasks, rep, errors } = await taskDevice(server);
+		await tasks.upsert(task('t1'));
+		await rep.awaitInSync();
+		// From now on this user can read t1 but not update it (as a viewer): Postgres updates no row
+		// and reports no error.
+		server.hideFromUpdates.add('t1');
+		await tasks.patch('t1', { title: 'mine', updated_at: 2 });
+		await eventually(() => errors.length > 0);
+		expect(errors[0]).toMatchObject({ direction: 'push', code: '42501', docId: 't1' });
+		expect(server.table('tasks').get('t1')?.title).toBe('t1');
+		await rep.awaitInSync();
+		expect(rep.refusedDocs().map((d) => d.id)).toEqual(['t1']);
+	});
+
+	it("reports an insert whose id belongs to a row it can't read as a refusal", async () => {
+		const server = new FakeServer();
+		server.write('tasks', task('taken', { project_id: 'someone-else' }));
+		server.hidden.add('taken');
+		const { tasks, rep, errors } = await taskDevice(server);
+		await tasks.upsert(task('taken'));
+		await eventually(() => errors.length > 0);
+		expect(errors[0]).toMatchObject({ direction: 'push', code: '42501', docId: 'taken' });
+		await rep.awaitInSync();
+	});
+
+	it('waits longer after each failed retry, up to maxRetryMs', async () => {
+		const server = new FakeServer();
+		server.offline = true;
+		const db = await openLocalDatabase<{ tasks: TaskDoc }>({
+			name: `backoff${Math.random().toString(36).slice(2, 8)}`,
+			collections: ['tasks'],
+			schemas: { tasks: schemas.tasks },
+			storage: memoryBackend(),
+			replicated: true,
+			multiTab: false
+		});
+		opened.push(db);
+		const times: number[] = [];
+		const rep = new SupabaseReplication<TaskDoc>({
+			client: fakeClient(server),
+			collection: db.collections.tasks,
+			live: false,
+			retryMs: 20,
+			maxRetryMs: 80,
+			onError: () => times.push(Date.now())
+		});
+		replications.push(rep);
+		rep.start();
+		await eventually(() => times.length >= 5, 3000);
+		const gaps = times.slice(1).map((t, i) => t - times[i]);
+		// 20, 40, 80, 80 ms (timers may run a little late, never early).
+		expect(gaps[0]).toBeGreaterThanOrEqual(18);
+		expect(gaps[1]).toBeGreaterThanOrEqual(38);
+		expect(gaps[2]).toBeGreaterThanOrEqual(78);
+		expect(gaps[3]).toBeGreaterThanOrEqual(78);
+		expect(gaps[3]).toBeLessThan(400);
+
+		// Back online: it catches up, and the next failure starts from retryMs again.
+		server.offline = false;
+		await rep.awaitInSync();
+	});
+
+	it('pulls a row whose transaction committed after a later-stamped row was pulled', async () => {
+		const server = new FakeServer();
+		const { tasks } = await taskDevice(server);
+		const early = server.stamp();
+		server.write('tasks', task('later', { title: 'later' }));
+		await eventually(() => tasks.get('later'));
+		// A transaction stamped before 'later' commits only now.
+		server.table('tasks').set('late', { ...task('late'), _deleted: false, _modified: early });
+		server.changed('tasks');
+		await eventually(() => tasks.get('late'));
 	});
 
 	it('waits for the connection to come back', async () => {
@@ -515,5 +621,23 @@ describe('cloud sync against a Supabase-like server', () => {
 		await app.cloud!.db.collections.projects.upsert({ id: 'p1', name: 'Plan', created_at: 1, updated_at: 1 });
 		await eventually(() => cloud.rejectedWrite);
 		expect(cloud.rejectedWrite).toBe('A project needs an owner');
+	});
+
+	it('keeps a container with a refused row marked unsynced, while others settle', async () => {
+		const server = new FakeServer();
+		server.refuse = (_t, row) => (row.id === 'bad' ? { code: '42501', message: 'refused' } : null);
+		const { app, cloud } = await device(server);
+		const ds = app.cloud!;
+		await ds.db.collections.projects.bulkUpsert([
+			{ id: 'p1', name: 'Fine', created_at: 1, updated_at: 1 },
+			{ id: 'p2', name: 'Other', created_at: 1, updated_at: 1 }
+		]);
+		await eventually(() => server.table('projects').has('p1') && server.table('projects').has('p2'));
+		cloud.markPending('p1');
+		cloud.markPending('p2');
+		await ds.db.collections.tasks.bulkUpsert([task('ok', { project_id: 'p1' }), task('bad', { project_id: 'p2' })]);
+		await eventually(() => server.table('tasks').has('ok') && cloud.rejectedWrite);
+		await eventually(() => !cloud.hasPending('p1'));
+		expect(cloud.hasPending('p2')).toBe(true);
 	});
 });

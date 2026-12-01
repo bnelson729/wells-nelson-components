@@ -48,6 +48,11 @@ export interface BackendConnection {
 	 * if it throws, nothing is written and the error is rethrown.
 	 */
 	update(store: string, ids: string[], fn: UpdateFn): Promise<void>;
+	/**
+	 * Called once if the database is deleted from elsewhere (another tab signing out) while this
+	 * connection is open. The connection is closed for good then: it never recreates the database.
+	 */
+	onRemoved(fn: () => void): void;
 	close(): void;
 }
 
@@ -72,6 +77,8 @@ type MemoryDb = Map<string, Map<string, unknown>>;
  */
 export function memoryBackend(): StorageBackend {
 	const dbs = new Map<string, MemoryDb>();
+	/** Per database name, what its open connections do when it's removed. */
+	const removedListeners = new Map<string, Set<() => void>>();
 	const clone = <T>(v: T): T => structuredClone(v);
 	return {
 		kind: 'memory',
@@ -88,6 +95,14 @@ export function memoryBackend(): StorageBackend {
 			const check = () => {
 				if (!open) throw new Error(`The database ${name} is closed.`);
 			};
+			const onRemoved = new Set<() => void>();
+			const removed = () => {
+				open = false;
+				for (const fn of onRemoved) fn();
+			};
+			let listeners = removedListeners.get(name);
+			if (!listeners) removedListeners.set(name, (listeners = new Set()));
+			listeners.add(removed);
 			return {
 				async getAll(store) {
 					check();
@@ -114,13 +129,20 @@ export function memoryBackend(): StorageBackend {
 					for (const id of out.delete ?? []) t.delete(id);
 					for (const r of out.put ?? []) t.set(r.id, clone(r));
 				},
+				onRemoved(fn) {
+					onRemoved.add(fn);
+				},
 				close() {
 					open = false;
+					listeners.delete(removed);
 				}
 			};
 		},
 		async remove(name) {
 			dbs.delete(name);
+			const listeners = removedListeners.get(name);
+			removedListeners.delete(name);
+			for (const fn of listeners ?? []) fn();
 		}
 	};
 }
@@ -165,6 +187,7 @@ export interface IndexedDbBackendOptions {
  * IndexedDB, one IndexedDB database per local database and one object store per collection. A
  * database opened with a store it doesn't have yet (an app version with a new collection) is
  * upgraded; a tab still holding the old version lets go of it and reconnects on its next write.
+ * A database deleted by another tab is not reconnected to (see `onRemoved`).
  */
 export function indexedDbBackend(options: IndexedDbBackendOptions = {}): StorageBackend {
 	const prefix = options.prefix ?? 'wn-db:';
@@ -180,21 +203,48 @@ export function indexedDbBackend(options: IndexedDbBackendOptions = {}): Storage
 			const fullName = prefix + name;
 			let db: IDBDatabase | null = null;
 			let closed = false;
+			const onRemoved = new Set<() => void>();
+
+			/** Open the database with every store this app version needs, upgrading it when it lacks one. */
+			async function openWithStores(): Promise<IDBDatabase> {
+				// Tabs on different app versions can upgrade at the same moment: one may take the
+				// version this one asked for, or a later one. Check again and retry a few times.
+				for (let attempt = 0; ; attempt++) {
+					const current = await openIdb(factory(), fullName);
+					if (stores.every((s) => current.objectStoreNames.contains(s))) return current;
+					const version = current.version + 1;
+					current.close();
+					let next: IDBDatabase;
+					try {
+						next = await openIdb(factory(), fullName, version, stores);
+					} catch (err) {
+						if (attempt < 5 && (err as { name?: string })?.name === 'VersionError') continue;
+						throw err;
+					}
+					if (stores.every((s) => next.objectStoreNames.contains(s))) return next;
+					next.close();
+					if (attempt >= 5) throw new Error(`Couldn't add the stores this app needs to the database ${name}.`);
+				}
+			}
 
 			async function connect(): Promise<IDBDatabase> {
 				if (closed) throw new Error(`The database ${name} is closed.`);
 				if (db) return db;
-				let next = await openIdb(factory(), fullName);
-				const missing = stores.filter((s) => !next.objectStoreNames.contains(s));
-				if (missing.length) {
-					const version = next.version + 1;
+				const next = await openWithStores();
+				if (closed) {
 					next.close();
-					next = await openIdb(factory(), fullName, version, stores);
+					throw new Error(`The database ${name} is closed.`);
 				}
-				// Another tab upgrades the database (a newer app version): let go, reconnect when needed.
-				next.onversionchange = () => {
+				next.onversionchange = (e) => {
 					next.close();
 					if (db === next) db = null;
+					// Deleted elsewhere (another tab signed out): close for good, so this tab never
+					// recreates it and writes the rows back.
+					if (e.newVersion === null && !closed) {
+						closed = true;
+						for (const fn of onRemoved) fn();
+					}
+					// Otherwise another tab upgraded it (a newer app version): reconnect when needed.
 				};
 				next.onclose = () => {
 					if (db === next) db = null;
@@ -256,6 +306,9 @@ export function indexedDbBackend(options: IndexedDbBackendOptions = {}): Storage
 					} catch (err) {
 						throw failure ? (failure as { error: unknown }).error : err;
 					}
+				},
+				onRemoved(fn) {
+					onRemoved.add(fn);
 				},
 				close() {
 					closed = true;
