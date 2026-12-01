@@ -24,7 +24,9 @@ export function siteKit({
 	base: string;
 	/**
 	 * Check for a new deploy every 5 minutes and when the page returns to the foreground (SvelteKit's
-	 * `updated`), for installed apps that offer "Update". Off for websites.
+	 * `updated`), for installed apps that offer "Update". Off for websites. It can't be paused: for
+	 * an app whose server scales to zero, leave it off and use `pollForUpdates` from
+	 * `@wells-nelson/interactions` on the pages that need it.
 	 */
 	pollUpdates?: boolean;
 	/** More origins the site may connect to or load images from (see `contentSecurityPolicy`). */

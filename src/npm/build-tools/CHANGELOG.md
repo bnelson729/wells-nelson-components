@@ -5,6 +5,9 @@ next pull request after a release moves its entries under `## <version> (<date>)
 
 ## Unreleased (patch)
 
+- `siteKit` docs: `pollUpdates` can't be paused; an app whose server scales to zero uses `pollForUpdates` from
+  `@wells-nelson/interactions` instead.
+
 ## 1.4.0 (2026-11-29)
 
 - `registerAppShellCache` precaches one file at a time: a missing file no longer leaves the app without offline

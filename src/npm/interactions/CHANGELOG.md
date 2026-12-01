@@ -3,7 +3,10 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
+
+- New `pollForUpdates(check, { dev, every })` and `holdUpdateChecks()`: a 5-minute check for a new release that
+  can be paused, for example while the page is idle, so a server that scales to zero isn't kept awake.
 
 ## 3.1.0 (2026-11-29)
 

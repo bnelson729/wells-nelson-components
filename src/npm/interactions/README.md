@@ -122,6 +122,10 @@ For apps, in the root layout's `onMount` (each returns a function that undoes it
 
 - `checkForUpdatesOnStart({ dev })`: asks the browser for a new service worker now and whenever the app
   returns to the foreground; `AppVersion` offers the reload.
+- `pollForUpdates(updated.check, { dev })`: checks for a new release every 5 minutes (`every` changes it),
+  on the pages that stay open a long time; pass SvelteKit's `updated.check` from `$app/state`.
+  `holdUpdateChecks()` pauses it until its returned function is called (then it checks at once), for
+  example while the page shows it's idle, so a server that scales to zero isn't kept awake.
 - `touchFeedback()`: the empty touch listener iOS needs before the theme's touch feedback (`touch-app`)
   applies.
 - `preventZoom()`: stops pinch and double-tap zoom (iPad and iPhone Safari, the home-screen app and
