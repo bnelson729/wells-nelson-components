@@ -31,5 +31,5 @@ export { watchPress, type PressOptions } from './press.js';
 export { UndoStack, type UndoEntry, type UndoStackOptions } from './undo.svelte.js';
 export { wipeAllData, type WipeOptions } from './wipe.js';
 export { preventZoom } from './zoom.js';
-export { checkForUpdatesOnStart, touchFeedback } from './startup.js';
+export { checkForUpdatesOnStart, holdUpdateChecks, pollForUpdates, touchFeedback } from './startup.js';
 export { errorText } from './account/types.js';

@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => ({
 `siteKit` returns the SvelteKit options every site shares: adapter-static with a `404.html` fallback,
 `paths.base` from `BASE_PATH` (else `base`; `/` in development), the Content Security Policy for
 `VITE_SUPABASE_URL` (`connect` / `img` add sources), runes, and the version (`APP_VERSION` from the deploy,
-else `<package.json version>-local`). `pollUpdates` checks for a new deploy every 5 minutes (apps).
+else `<package.json version>-local`). `pollUpdates` checks for a new deploy every 5 minutes (apps); it can't be paused, so an app whose
+server scales to zero leaves it off and calls `pollForUpdates` (`@wells-nelson/interactions`) instead.
 
 ```js
 // vitest.config.js: Svelte without the SvelteKit plugin; $app/env stands in with version 'test'

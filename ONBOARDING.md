@@ -18,7 +18,7 @@ unchanged, not before. The library never names a site or its domain; sites never
 | --- | --- | --- |
 | PWA | Service worker (`registerAppShellCache`, its own `cachePrefix`) and `static/manifest.webmanifest` | Neither; no `src/service-worker/`, no manifest link |
 | Touch behavior | `<html class="touch-app">` (no accidental text selection, touch feedback), `touchFeedback()` and `preventZoom()` in the root layout | Neither: normal selection and zoom |
-| Updates | `siteKit({ pollUpdates: true })`, `checkForUpdatesOnStart()`, `AppVersion` on the Profile | Neither |
+| Updates | `siteKit({ pollUpdates: true })` (or `pollForUpdates()` where the server scales to zero), `checkForUpdatesOnStart()`, `AppVersion` on the Profile | Neither |
 | Storage persistence | default (`requestPersistence()` on start) | `persistStorage: false` (some browsers ask the user) |
 | Splash | Wait for `app.ready` before rendering pages | Render pages at once; only pages that need data wait |
 | Navigation | `AppHeader` (labeled `IconButton`s) on wide screens, `TabBar` when `phoneLayout.current` | Same |
