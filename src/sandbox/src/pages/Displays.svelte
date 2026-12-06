@@ -22,6 +22,7 @@
 
 	const extraIcons: IconName[] = ['layout', 'cursor', 'users', 'database', 'tool', 'grid'];
 	let modalOpen = $state(false);
+	let modalAdds = $state(0);
 	let modalSize = $state<'sm' | 'md' | 'lg'>('md');
 	let confirmOpen = $state(false);
 	let dangerConfirm = $state(true);
@@ -208,7 +209,11 @@
 </Panel>
 
 <Modal bind:open={modalOpen} title={modalSize === 'lg' ? 'A large modal' : 'A modal'} size={modalSize}>
+	{#snippet actions()}
+		<IconButton icon="plus" label="Add another" onclick={() => (modalAdds += 1)} />
+	{/snippet}
 	<p>Native <code>&lt;dialog&gt;</code> with a scrollable body. Close with Esc, the backdrop, or the buttons.</p>
+	<p class="muted">The header's + (its <code>actions</code>) pressed {modalAdds} times.</p>
 	{#each Array(12) as _, i (i)}<p class="muted">Filler line {i + 1}</p>{/each}
 	{#snippet footer()}
 		<Button onclick={() => (modalOpen = false)}>Close</Button>

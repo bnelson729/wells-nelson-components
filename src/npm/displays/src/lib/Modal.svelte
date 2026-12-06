@@ -13,6 +13,7 @@
 		title,
 		children,
 		footer,
+		actions,
 		onclose,
 		onclosed,
 		size = 'md',
@@ -23,6 +24,11 @@
 		title: string;
 		children: Snippet;
 		footer?: Snippet;
+		/**
+		 * Icon buttons in the header, before ✕: a second way to the main action that stays in reach
+		 * while a phone's on-screen keyboard hides the footer (an `IconButton`).
+		 */
+		actions?: Snippet;
 		/** The person closed it (✕, Escape or a click outside). Not called when `open` is set false in code. */
 		onclose?: () => void;
 		/** It has finished closing, by any route: clear what it was showing here. */
@@ -98,7 +104,10 @@
 		<div class="panel">
 			<header>
 				<h2>{title}</h2>
-				<IconButton icon="x" label="Close" onclick={() => dialog?.close()} />
+				<div class="actions">
+					{@render actions?.()}
+					<IconButton icon="x" label="Close" onclick={() => dialog?.close()} />
+				</div>
 			</header>
 			<div class="body">
 				{@render children()}
@@ -143,6 +152,12 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		padding: var(--space-3) var(--space-3) var(--space-1) 1.25rem;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		flex-shrink: 0;
 	}
 	h2 {
 		margin: 0;

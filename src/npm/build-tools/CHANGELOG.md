@@ -5,6 +5,8 @@ next pull request after a release moves its entries under `## <version> (<date>)
 
 ## Unreleased (patch)
 
+## 1.4.1 (2026-12-01)
+
 - `siteKit` docs: `pollUpdates` can't be paused; an app whose server scales to zero uses `pollForUpdates` from
   `@wells-nelson/interactions` instead.
 

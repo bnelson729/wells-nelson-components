@@ -3,7 +3,7 @@
  * toggle controls, the Undo button, a collapsible section's actions, the Combobox from the
  * keyboard, and drag and drop between and within zones.
  */
-import { flushSync } from 'svelte';
+import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Checkbox from '../lib/Checkbox.svelte';
 import CollapsibleSection from '../lib/CollapsibleSection.svelte';
@@ -205,6 +205,23 @@ describe('Segmented', () => {
 		flushSync();
 		expect(onchange).toHaveBeenCalledWith(false);
 		expect(imperial.closest('label')!.classList.contains('selected')).toBe(true);
+	});
+
+	it('can draw its options, still named by their labels', () => {
+		const el = render(Segmented, {
+			label: 'Size',
+			value: 's',
+			options: [
+				{ value: 's', label: 'Small' },
+				{ value: 'l', label: 'Large' }
+			],
+			option: createRawSnippet((o: () => { label: string }, chosen: () => boolean) => ({
+				render: () => `<b>${o().label[0]}${chosen() ? '*' : ''}</b>`
+			}))
+		});
+		const radios = el.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+		expect([...radios].map((r) => r.getAttribute('aria-label'))).toEqual(['Small', 'Large']);
+		expect([...el.querySelectorAll('label b')].map((b) => b.textContent)).toEqual(['S*', 'L']);
 	});
 
 	it('can be disabled as a whole', () => {

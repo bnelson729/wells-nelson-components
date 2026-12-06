@@ -5,6 +5,11 @@ next pull request after a release moves its entries under `## <version> (<date>)
 
 ## Unreleased (minor)
 
+- `Segmented` `option`: a snippet that draws each option (an icon beside its label, say), given the option and whether
+  it's chosen. The label still names it for assistive tech.
+
+## 3.2.0 (2026-12-01)
+
 - New `pollForUpdates(check, { dev, every })` and `holdUpdateChecks()`: a 5-minute check for a new release that
   can be paused, for example while the page is idle, so a server that scales to zero isn't kept awake.
 

@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number | boolean">
+	import type { Snippet } from 'svelte';
 	import FieldMessage from './FieldMessage.svelte';
 	import FieldLabel from './FieldLabel.svelte';
 	import type { FieldProps } from './forms.js';
@@ -20,6 +21,7 @@
 		disabled = false,
 		size = 'md',
 		onchange,
+		option: optionSnippet,
 		class: className
 	}: FieldProps & {
 		options: readonly { value: T; label: string }[];
@@ -28,6 +30,11 @@
 		/** `sm`: compact, as wide as its options, for a choice inside a row. */
 		size?: 'sm' | 'md';
 		onchange?: (value: T) => void;
+		/**
+		 * Draws an option in place of its label (an icon beside the text, say), given the option and
+		 * whether it's chosen. The label still names the radio for assistive tech.
+		 */
+		option?: Snippet<[{ value: T; label: string }, boolean]>;
 		/** Last resort: a class on the root element. */
 		class?: string;
 	} = $props();
@@ -53,13 +60,18 @@
 				<input
 					type="radio"
 					name={id}
+					aria-label={optionSnippet ? option.label : undefined}
 					checked={option.value === value}
 					onchange={() => {
 						value = option.value;
 						onchange?.(option.value);
 					}}
 				/>
-				{option.label}
+				{#if optionSnippet}
+					<span class="drawn" aria-hidden="true">{@render optionSnippet(option, option.value === value)}</span>
+				{:else}
+					{option.label}
+				{/if}
 			</label>
 		{/each}
 	</div>
@@ -121,6 +133,11 @@
 		min-width: 2.75rem;
 		padding: 0 var(--space-3);
 		font-size: var(--text-sm);
+	}
+	.drawn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
 	}
 	input {
 		position: absolute;

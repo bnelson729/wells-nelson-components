@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Badge, Button, IconButton, ListRow, Modal } from '@wells-nelson/displays';
+	import { Badge, Button, Icon, IconButton, ListRow, Modal } from '@wells-nelson/displays';
 	import {
 		ActiveList,
 		AppVersion,
@@ -144,7 +144,14 @@
 			{ value: 'normal', label: 'Normal' },
 			{ value: 'high', label: 'High' }
 		]}
-	/>
+	>
+		{#snippet option(o)}
+			{#if o.value !== 'normal'}
+				<Icon name={o.value === 'high' ? 'chevron-up' : 'chevron'} size={18} />
+			{/if}
+			{o.label}
+		{/snippet}
+	</Segmented>
 	<SelectField
 		label="Sort tasks by"
 		bind:value={sortBy}
