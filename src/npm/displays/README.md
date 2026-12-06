@@ -209,7 +209,9 @@ in the sandbox (`npm run sandbox`, the States page).
 when the press started outside too (so selecting text in a field doesn't), and never once something
 inside has been typed in or changed, so work isn't lost by accident; `dismissible={false}` turns
 outside clicks off altogether. It opens with focus on an `autofocus` element, else (with a mouse or
-keyboard) the first field, else the first footer button, which for `ConfirmDialog` is Cancel.
+keyboard) the first field, else the first footer button, which for `ConfirmDialog` is Cancel. An `actions`
+snippet puts icon buttons in the header, before ✕: a second way to the main action that stays in reach while
+a phone's on-screen keyboard hides the footer.
 
 All controls are at least `--tap` (44px) in both directions where they're tapped.
 

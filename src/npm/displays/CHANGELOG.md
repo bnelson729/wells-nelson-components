@@ -3,7 +3,10 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
+
+- `Modal` `actions`: icon buttons in the header, before ✕, for a second way to the main action that stays in reach
+  while a phone's on-screen keyboard hides the footer ("+" to add another).
 
 ## 3.1.0 (2026-11-29)
 

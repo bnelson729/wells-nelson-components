@@ -392,6 +392,14 @@ describe('Modal', () => {
 		expect(dialog.hasAttribute('open')).toBe(true);
 	});
 
+	it('puts its actions in the header, before Close', () => {
+		const el = render(Modal, { title: 'New task', open: true, actions: text('Add'), children: text('Body') });
+		const header = el.querySelector('dialog header')!;
+		expect(header.querySelector('.actions')!.textContent!.trim()).toBe('Add');
+		const buttons = header.querySelectorAll('.actions > *');
+		expect(buttons[buttons.length - 1].getAttribute('aria-label')).toBe('Close');
+	});
+
 	it('can refuse a press outside altogether', () => {
 		const el = render(Modal, { title: 'Edit', open: true, dismissible: false, children: text('Body') });
 		const dialog = el.querySelector('dialog')!;

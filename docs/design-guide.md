@@ -163,7 +163,9 @@ presenter view, a laptop that a room looks at) adds to it rather than stretching
 - Things with only a name are created with a "+ New …" button in the `PageHeader` (or the section's
   plus), which opens `NameModal`.
 - Things with more fields open their modal empty. A "Save and add another" button keeps the shared
-  choices for the next one.
+  choices for the next one. Where adding several in a row is the usual case, "+ Add" (keeping the modal open)
+  can be the only way to save, with a "+" in the modal's header (`actions`) so it stays in reach while a phone's
+  on-screen keyboard covers the footer.
 - Pre-fill from context: adding from a section's plus selects that section.
 
 ### Editing
@@ -269,8 +271,9 @@ A dialog over the page (native `<dialog>`: top layer, Escape closes, background 
 
 - **Use when:** editing or creating one thing, or a short focused task.
 - **Don't use when:** it's a whole page of content, or a message that needs no decision (`Notice`).
-- **Props:** `open` (bindable), `title`, `size` (`sm | md | lg`), `footer`, `onclose` (the person closed
-  it), `onclosed` (closing finished, by any route), `dismissible`.
+- **Props:** `open` (bindable), `title`, `size` (`sm | md | lg`), `footer`, `actions` (icon buttons in the
+  header, before ✕), `onclose` (the person closed it), `onclosed` (closing finished, by any route),
+  `dismissible`.
 - **Pattern:** drive it with an `Overlay`, which keeps what it shows until it has closed (see [Editing](#editing)).
 - **Accessibility:** focus starts on an `autofocus` element, else (mouse or keyboard) the first field,
   else the first footer button; on touch screens a field isn't focused unasked.
