@@ -316,7 +316,7 @@ A dialog over the page (native `<dialog>`: top layer, Escape closes, background 
 - **ChoiceCards:** one of several options that each need a sentence (a plan, a template, a mode): a
   radio group of cards with a `title` and `description`. Two to five short options are `Segmented`.
 - **Toggle:** a setting that applies immediately (`role="switch"`).
-- **Segmented:** two to five short, mutually exclusive options, all visible; `size="sm"` inside a row.
+- **Segmented:** two to five short, mutually exclusive options, all visible; `size="sm"` inside a row; an `option` snippet adds an icon beside a label (the label still names it).
 - **Accessibility:** each stretches a real, invisible `<input>` over the whole control; states stay
   visible in forced colors; `FieldProps` hint and error as for fields.
 

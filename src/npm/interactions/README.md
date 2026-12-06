@@ -34,9 +34,10 @@ placeholder that disappears when typing) and `disabled`. The hint or error is ti
   row is the checkbox, box in the row's first column), `tone="muted"` for a gray tick, `indeterminate`
   (bindable) for a group's box when some of its items are picked: a dash, "mixed" to screen readers.
 - `ChoiceCards`: one of several options that each need a sentence (`options: { value, title, description?,
-  disabled? }[]`, `bind:value`, `onchange`, `minWidth`): a radio group of cards.
+disabled? }[]`, `bind:value`, `onchange`, `minWidth`): a radio group of cards.
 - `Toggle`: a switch for settings that apply at once.
-- `Segmented`: one of a few, all visible; `size="sm"` for a compact choice inside a row.
+- `Segmented`: one of a few, all visible; `size="sm"` for a compact choice inside a row; an `option` snippet
+  draws each option (an icon beside its label), the label still naming it.
 - `Combobox`: type to filter, offers "Create …"; `onchange(choice)`; plus `sameName`. It follows the
   WAI-ARIA combobox pattern. Inside something that scrolls, like a `Modal`, opening it near the end adds
   room below so its options aren't cut off.
@@ -113,7 +114,8 @@ CollapsibleSection get small, muted icon buttons (as in a `ListRow`).
 
 ```svelte
 <main class="main">
-	<SyncBanners {app} {cloud} />  <!-- rejected and failed writes; titles and hint are props -->
+	<SyncBanners {app} {cloud} />
+	<!-- rejected and failed writes; titles and hint are props -->
 	{@render children()}
 </main>
 ```
@@ -160,7 +162,7 @@ The running version, with an Update button once a newer deploy is out (in Svelte
 reloading the page.
 
 ```svelte
-<AppVersion version={version} updateAvailable={updated.current} oncheck={() => updated.check()} />
+<AppVersion {version} updateAvailable={updated.current} oncheck={() => updated.check()} />
 ```
 
 ## Dev wipe
@@ -179,13 +181,30 @@ and `store.supabase` as `members` from `@wells-nelson/data-storage`, or anything
 shape. Wording comes from `nouns` (`{ singular: 'project', plural: 'projects' }`) and `appName`.
 
 ```svelte
-<AccountPanel cloud={store.cloud} account={store.cloud} nouns={NOUNS} appName="My App"
+<AccountPanel
+	cloud={store.cloud}
+	account={store.cloud}
+	nouns={NOUNS}
+	appName="My App"
 	returnUrl={() => new URL(resolve('/profile'), location.origin).href}
-	pendingName={(id) => projects.find(id)?.container.name ?? 'Deleted project'} />
+	pendingName={(id) => projects.find(id)?.container.name ?? 'Deleted project'}
+/>
 
-<ShareModal containerId={id} name={entry.container.name} location={entry?.location} ready={projects.ready}
-	role={entry.role} roles cloud={store.cloud} members={store.supabase} nouns={NOUNS} appName="My App"
-	signInHref={resolve('/profile')} onmakecloud={() => store.ops.makeCloud(id)} {onclose} />
+<ShareModal
+	containerId={id}
+	name={entry.container.name}
+	location={entry?.location}
+	ready={projects.ready}
+	role={entry.role}
+	roles
+	cloud={store.cloud}
+	members={store.supabase}
+	nouns={NOUNS}
+	appName="My App"
+	signInHref={resolve('/profile')}
+	onmakecloud={() => store.ops.makeCloud(id)}
+	{onclose}
+/>
 ```
 
 `DataRiskButton` (with `deviceMayClearData()`) warns, next to a local-only container, that this browser
@@ -206,9 +225,15 @@ sample data): both modals show that text instead of offering to make it cloud-en
 export of every container or one (`onexport` returns the JSON) and import of a backup file (`onimport`).
 With `@wells-nelson/data-storage`:
 
-```svelte
-<DeviceDataCard nouns={NOUNS} items={entries.map((e) => ({ id: e.container.id, name: e.container.name, location: e.location }))}
-	persisted={store.app.persisted} onpersist={store.requestPersistence}
-	onexport={(items) => store.ops.exportContainers(items)} onimport={(data) => store.ops.importContainers(data)}
-	filename="my-app" />
+````svelte
+<DeviceDataCard
+	nouns={NOUNS}
+	items={entries.map((e) => ({ id: e.container.id, name: e.container.name, location: e.location }))}
+	persisted={store.app.persisted}
+	onpersist={store.requestPersistence}
+	onexport={(items) => store.ops.exportContainers(items)}
+	onimport={(data) => store.ops.importContainers(data)}
+	filename="my-app"
+/>
 ``` The sandbox's Account page drives every state with a mock.
+````

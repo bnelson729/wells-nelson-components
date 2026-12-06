@@ -3,7 +3,10 @@
 The heading `## Unreleased (patch|minor|major)` decides the next release's version, and the
 next pull request after a release moves its entries under `## <version> (<date>)`. See [PUBLISHING.md](../../../PUBLISHING.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
+
+- `Segmented` `option`: a snippet that draws each option (an icon beside its label, say), given the option and whether
+  it's chosen. The label still names it for assistive tech.
 
 ## 3.2.0 (2026-12-01)
 
